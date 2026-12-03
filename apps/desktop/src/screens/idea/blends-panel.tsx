@@ -26,8 +26,8 @@ export function BlendsPanel({ slug, onOpen }: { slug: string; onOpen: (open: Ope
   const latest = blends?.[0]
 
   const create = async (from?: number | 'empty') => {
-    const blend = await createVersion(slug, from)
-    onOpen({ version: blend.version, tab: 'screens' })
+    await createVersion(slug, from)
+    onOpen({ tab: 'screens' })
   }
 
   return (
@@ -156,7 +156,7 @@ function VersionSection({
               {blend.screens.map((s) => (
                 <button
                   key={s.file}
-                  onClick={() => onOpen({ version: blend.version, screen: s.file, tab: 'screens' })}
+                  onClick={() => onOpen({ version: latest ? undefined : blend.version, screen: s.file, tab: 'screens' })}
                   className="group/thumb text-left"
                 >
                   <div className="overflow-hidden rounded-lg border border-line transition-[border-color,transform] duration-200 group-hover/thumb:-translate-y-0.5 group-hover/thumb:border-line-strong">

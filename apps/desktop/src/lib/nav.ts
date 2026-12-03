@@ -4,7 +4,7 @@ import { persist } from 'zustand/middleware'
 export type Route = { name: 'ideas' } | { name: 'idea'; slug: string }
 
 export interface OpenBlend {
-  version: number
+  version?: number
   screen?: string
   tab: BlendTab
 }
@@ -39,6 +39,15 @@ export const useNav = create<Nav>()(
       // A rota volta para a lista: abrir direto numa ideia apagada por fora
       // daria tela de erro na primeira coisa que o usuario ve.
       partialize: (s) => ({ ui: s.ui }),
+      version: 1,
+      migrate: (persisted) => {
+        const { ui = {} } = persisted as { ui?: Record<string, IdeaUi> }
+        return {
+          ui: Object.fromEntries(
+            Object.entries(ui).map(([slug, idea]) => [slug, { ...idea, blend: idea.blend && { ...idea.blend, version: undefined } }]),
+          ),
+        }
+      },
     },
   ),
 )

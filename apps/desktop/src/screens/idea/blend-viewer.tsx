@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { ArrowLeft, FolderOpen, Maximize2, Minimize2, Scan, Square } from 'lucide-react'
 import { motion } from 'motion/react'
+import { toast } from 'sonner'
 import { FramePreview } from '@/components/frame-preview'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -43,14 +44,27 @@ export function BlendViewer({
   onToggleExpand: () => void
 }) {
   const { data: blends, isPending } = useBlends(slug)
+  const latest = blends?.[0]?.version
   const blend = blends?.find((b) => b.version === open.version) ?? blends?.[0]
   const screen = blend?.screens.find((s) => s.file === open.screen) ?? blend?.screens[0]
   const tick = useBlendTick(slug, blend?.version ?? 0)
   const { fit, toggle } = useZoom()
+  const seen = useRef(latest)
 
   useEffect(() => {
     if (blends && !blends.length) onClose()
   }, [blends, onClose])
+
+  useEffect(() => {
+    const before = seen.current
+    seen.current = latest
+    if (before === undefined || latest === undefined || latest <= before) return
+    const pinned = open.version !== undefined
+    toast(`v${latest}`, {
+      description: 'versão nova',
+      action: pinned ? { label: 'Abrir', onClick: () => onChange({ ...open, version: undefined }) } : undefined,
+    })
+  }, [latest, open, onChange])
 
   return (
     <div className="flex h-full flex-col bg-panel">
@@ -69,7 +83,7 @@ export function BlendViewer({
             .map((b) => (
               <button
                 key={b.version}
-                onClick={() => onChange({ ...open, version: b.version, screen: open.screen })}
+                onClick={() => onChange({ ...open, version: b.version === latest ? undefined : b.version })}
                 className={cn(
                   'h-6 rounded-[5px] px-2 font-mono text-[11.5px] transition-colors',
                   b.version === blend?.version ? 'bg-hover text-accent-strong' : 'text-faint hover:text-soft',

@@ -355,6 +355,26 @@ fn serve_root(vault: &Path, host: &str) -> CmdResult<PathBuf> {
     resolve(vault, &format!("ideias/{slug}/blends/v{version}"))
 }
 
+const FROZEN: &str = "<style>*,*::before,*::after{animation:none!important;transition:none!important}</style><script>requestAnimationFrame=()=>0;setInterval=()=>0;addEventListener('load',()=>{document.getAnimations().forEach(a=>a.pause());document.querySelectorAll('svg').forEach(s=>s.pauseAnimations())})</script>";
+
+fn tag_end(lower: &[u8], tag: &[u8]) -> Option<usize> {
+    (0..lower.len())
+        .find(|&i| {
+            lower[i..].starts_with(tag)
+                && matches!(lower.get(i + tag.len()), Some(b'>' | b' ' | b'\t' | b'\n' | b'\r'))
+        })
+        .and_then(|i| lower[i..].iter().position(|&b| b == b'>').map(|j| i + j + 1))
+}
+
+fn freeze(html: &[u8]) -> Vec<u8> {
+    let lower = html.to_ascii_lowercase();
+    let at = tag_end(&lower, b"<head")
+        .or_else(|| tag_end(&lower, b"<html"))
+        .or_else(|| tag_end(&lower, b"<!doctype"))
+        .unwrap_or(0);
+    [&html[..at], FROZEN.as_bytes(), &html[at..]].concat()
+}
+
 fn serve(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
     let respond = |status: u16, mime: &str, body: Vec<u8>| {
         http::Response::builder()
@@ -367,6 +387,7 @@ fn serve(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Ve
     let state = app.state::<AppState>();
     let rel = percent_decode_str(request.uri().path()).decode_utf8_lossy().into_owned();
     let host = request.uri().host().unwrap_or_default();
+    let thumb = request.uri().query().is_some_and(|q| q.split('&').any(|p| p == "thumb"));
     let Ok(mut path) = root(&state)
         .and_then(|vault| serve_root(&vault, host))
         .and_then(|base| resolve(&base, &rel))
@@ -384,6 +405,7 @@ fn serve(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Ve
             } else {
                 guess.to_string()
             };
+            let body = if thumb && guess.subtype() == "html" { freeze(&body) } else { body };
             respond(200, &mime, body)
         }
         Err(_) => respond(404, "text/plain", b"nao encontrado".to_vec()),
@@ -432,7 +454,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{resolve, serve_root};
+    use super::{freeze, resolve, serve_root, FROZEN};
     use std::path::Path;
 
     #[test]
@@ -462,5 +484,17 @@ mod tests {
         assert!(serve_root(root, "v1.2e2e").is_err());
         assert!(serve_root(root, "x1.6361").is_err());
         assert!(serve_root(root, "v1.zz").is_err());
+    }
+
+    #[test]
+    fn miniatura_congela_logo_no_head() {
+        let frozen = |html: &str| String::from_utf8(freeze(html.as_bytes())).unwrap();
+        assert_eq!(
+            frozen("<!doctype html><html><head><title>x</title>"),
+            format!("<!doctype html><html><head>{FROZEN}<title>x</title>")
+        );
+        assert_eq!(frozen("<HTML><HEAD lang=\"pt\"><body>"), format!("<HTML><HEAD lang=\"pt\">{FROZEN}<body>"));
+        assert_eq!(frozen("<!doctype html><body><header>x"), format!("<!doctype html>{FROZEN}<body><header>x"));
+        assert_eq!(frozen("<div>x</div>"), format!("{FROZEN}<div>x</div>"));
     }
 }

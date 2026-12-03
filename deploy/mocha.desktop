@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=mocha
+GenericName=Organizador de design
+Comment=Briefing, blends e servidor MCP por ideia
+Exec=__BIN__
+Icon=mocha
+Categories=Development;Graphics;
+Keywords=design;blend;briefing;mcp;
+StartupWMClass=mocha
+StartupNotify=true
+Terminal=false

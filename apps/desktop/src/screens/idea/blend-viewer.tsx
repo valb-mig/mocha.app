@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ArrowLeft, FolderOpen, Maximize2, Minimize2, Scan, Square } from 'lucide-react'
+import { ArrowLeft, FolderOpen, Maximize2, Minimize2, Monitor, Scan, Smartphone, Square, Tablet } from 'lucide-react'
 import { motion } from 'motion/react'
 import { toast } from 'sonner'
 import { FramePreview } from '@/components/frame-preview'
@@ -8,7 +8,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tip } from '@/components/ui/tooltip'
 import { backend } from '@/lib/backend'
 import { cn } from '@/lib/cn'
-import type { BlendTab, OpenBlend } from '@/lib/nav'
+import type { Device } from '@/lib/device'
+import { useIdeaUi, useNav, type BlendTab, type OpenBlend } from '@/lib/nav'
 import { useBlendTick, useBlends } from '@/lib/vault'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
@@ -21,6 +22,12 @@ const TABS: { id: BlendTab; label: string }[] = [
   { id: 'tokens', label: 'Tokens' },
   { id: 'assets', label: 'Assets' },
   { id: 'notes', label: 'Notas' },
+]
+
+const DEVICES: { id: Device; label: string; icon: React.ReactNode }[] = [
+  { id: 'desktop', label: 'Desktop', icon: <Monitor /> },
+  { id: 'tablet', label: 'Tablet', icon: <Tablet /> },
+  { id: 'mobile', label: 'Celular', icon: <Smartphone /> },
 ]
 
 /** Encaixar (escala a tela de 1440px para caber) ou 1:1. Vale para o app todo. */
@@ -49,6 +56,7 @@ export function BlendViewer({
   const screen = blend?.screens.find((s) => s.file === open.screen) ?? blend?.screens[0]
   const tick = useBlendTick(slug, blend?.version ?? 0)
   const { fit, toggle } = useZoom()
+  const device = useIdeaUi(slug).device ?? 'desktop'
   const seen = useRef(latest)
 
   useEffect(() => {
@@ -144,9 +152,9 @@ export function BlendViewer({
         <div key={`${blend.version}-${open.tab}`} className="flex min-h-0 flex-1 flex-col">
           {open.tab === 'screens' && (
             <>
-              {blend.screens.length > 1 && (
-                <div className="flex shrink-0 gap-1 overflow-x-auto px-3 pt-3">
-                  {blend.screens.map((s) => (
+              <div className="flex shrink-0 items-center gap-1 px-3 pt-3">
+                <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+                  {blend.screens.length > 1 && blend.screens.map((s) => (
                     <button
                       key={s.file}
                       onClick={() => onChange({ ...open, screen: s.file })}
@@ -161,7 +169,23 @@ export function BlendViewer({
                     </button>
                   ))}
                 </div>
-              )}
+                <div className="flex shrink-0 items-center gap-0.5 rounded-md bg-bg p-0.5">
+                  {DEVICES.map((d) => (
+                    <Tip key={d.id} label={d.label}>
+                      <button
+                        onClick={() => useNav.getState().patchUi(slug, { device: d.id })}
+                        aria-label={d.label}
+                        className={cn(
+                          'flex h-6 w-7 items-center justify-center rounded-[5px] transition-colors [&_svg]:size-3.5',
+                          d.id === device ? 'bg-hover text-accent-strong' : 'text-faint hover:text-soft',
+                        )}
+                      >
+                        {d.icon}
+                      </button>
+                    </Tip>
+                  ))}
+                </div>
+              </div>
               <div className="min-h-0 flex-1 p-3">
                 {screen ? (
                   <div className="h-full overflow-hidden rounded-lg border border-line bg-bg">
@@ -171,6 +195,7 @@ export function BlendViewer({
                       title={screen.title}
                       tick={tick}
                       mode={fit ? 'fit' : 'actual'}
+                      device={device}
                       className="h-full w-full"
                     />
                   </div>

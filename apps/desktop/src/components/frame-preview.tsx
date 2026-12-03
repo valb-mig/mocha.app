@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { backend } from '@/lib/backend'
 import { cn } from '@/lib/cn'
+import { devices, type Device } from '@/lib/device'
 import { Skeleton } from './ui/skeleton'
 
-/** Largura em que as telas sao desenhadas; miniatura e "encaixar" escalam a partir dela. */
-export const BASE_WIDTH = 1440
-const BASE_HEIGHT = 900
+type Mode = 'thumb' | 'fit' | 'actual'
+
+const GAP = 16
 
 function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null)
@@ -34,6 +35,24 @@ function useVisible(ref: React.RefObject<HTMLElement | null>) {
   return visible
 }
 
+function place(mode: Mode, device: Device, box: { w: number; h: number }): React.CSSProperties {
+  const { width, height } = devices[device]
+  if (mode === 'thumb') return { width, height, transform: `scale(${box.w / width})` }
+  if (device === 'desktop') {
+    if (mode === 'actual' || box.w >= width) return { width: '100%', height: '100%' }
+    const scale = box.w / width
+    return { width, height: box.h / scale, transform: `scale(${scale})` }
+  }
+  const scale = mode === 'fit' ? Math.min(1, (box.w - 2 * GAP) / width, (box.h - 2 * GAP) / height) : 1
+  return {
+    width,
+    height,
+    left: Math.max(GAP, (box.w - width * scale) / 2),
+    top: Math.max(GAP, (box.h - height * scale) / 2),
+    transform: `scale(${scale})`,
+  }
+}
+
 /**
  * HTML do blend num iframe com origem propria (ver `backend.frameUrl`): o que
  * um agente escrever ali nao alcanca o app nem o Tauri.
@@ -42,12 +61,14 @@ export function FramePreview({
   path,
   tick = 0,
   mode,
+  device = 'desktop',
   title,
   className,
 }: {
   path: string
   tick?: number
-  mode: 'thumb' | 'fit' | 'actual'
+  mode: Mode
+  device?: Device
   title?: string
   className?: string
 }) {
@@ -58,19 +79,17 @@ export function FramePreview({
 
   useEffect(() => setLoaded(false), [path])
 
-  const scaled = mode !== 'actual' && size.w > 0 && size.w < BASE_WIDTH
-  const scale = scaled ? size.w / BASE_WIDTH : 1
-  const frameStyle: React.CSSProperties =
-    mode === 'thumb'
-      ? { width: BASE_WIDTH, height: BASE_HEIGHT, transform: `scale(${size.w / BASE_WIDTH})` }
-      : scaled
-        ? { width: BASE_WIDTH, height: size.h / scale, transform: `scale(${scale})` }
-        : { width: '100%', height: '100%' }
+  const framed = mode !== 'thumb' && device !== 'desktop'
 
   return (
     <div
       ref={ref}
-      className={cn('relative overflow-hidden', mode === 'thumb' && 'aspect-[16/10]', className)}
+      className={cn(
+        'relative overflow-hidden',
+        mode === 'thumb' && 'aspect-[16/10]',
+        framed && mode === 'actual' && 'overflow-auto',
+        className,
+      )}
     >
       {(mode === 'thumb' ? visible : true) && size.w > 0 && (
         <iframe
@@ -84,9 +103,10 @@ export function FramePreview({
           className={cn(
             'absolute top-0 left-0 origin-top-left border-0 bg-white transition-opacity duration-300',
             mode === 'thumb' && 'pointer-events-none',
+            framed && 'rounded-[22px] ring-1 ring-line-strong',
             loaded ? 'opacity-100' : 'opacity-0',
           )}
-          style={frameStyle}
+          style={place(mode, device, size)}
         />
       )}
       {!loaded && <Skeleton className="absolute inset-0 rounded-none" />}

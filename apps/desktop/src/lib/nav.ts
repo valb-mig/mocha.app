@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { Device } from './device'
 
 export type Route = { name: 'ideas' } | { name: 'idea'; slug: string }
 
@@ -15,6 +16,7 @@ interface IdeaUi {
   topic?: string
   blend?: OpenBlend
   expanded?: boolean
+  device?: Device
 }
 
 interface Nav {

@@ -4,6 +4,7 @@ import { motion } from 'motion/react'
 import { briefingDir, topicPath } from '@mocha/core'
 import { Button } from '@/components/ui/button'
 import { MarkdownEditor } from '@/editor/markdown-editor'
+import { upload } from '@/lib/files'
 import { keys, queryClient, vault } from '@/lib/vault'
 
 export function TopicPane({
@@ -51,9 +52,10 @@ export function TopicPane({
           path={topicPath(slug, title)}
           baseDir={briefingDir(slug)}
           placeholder="Escreva, cole imagens de referência…"
-          saveImage={async (file) =>
-            vault.saveBriefingAsset(slug, file.name || 'colado.png', new Uint8Array(await file.arrayBuffer()))
-          }
+          saveImage={async (file) => {
+            const { name, data } = await upload(file)
+            return vault.saveBriefingAsset(slug, name, data)
+          }}
         />
       </div>
     </motion.div>

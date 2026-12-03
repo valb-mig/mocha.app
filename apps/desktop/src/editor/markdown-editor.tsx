@@ -6,6 +6,7 @@ import { drawSelection, dropCursor, EditorView, keymap, placeholder as placehold
 import { Skeleton } from '@/components/ui/skeleton'
 import { backend } from '@/lib/backend'
 import { cn } from '@/lib/cn'
+import { images } from '@/lib/files'
 import { onVaultChange } from '@/lib/vault'
 import { livePreview } from './live-preview'
 
@@ -69,8 +70,6 @@ export function MarkdownEditor({ path, baseDir, saveImage, placeholder, classNam
       view.dispatch({ changes: { from: pos, insert }, selection: { anchor: pos + insert.length } })
       view.focus()
     }
-
-    const images = (list?: FileList | null) => [...(list ?? [])].filter((f) => f.type.startsWith('image/'))
 
     void (async () => {
       const initial = await backend.fs.readText(path).catch(() => '')

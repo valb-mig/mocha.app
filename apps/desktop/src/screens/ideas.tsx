@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
 import { normalize, type IdeaSummary } from '@mocha/core'
 import { Confirm } from '@/components/confirm'
+import { Dropzone } from '@/components/dropzone'
 import { FramePreview } from '@/components/frame-preview'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
@@ -15,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tip } from '@/components/ui/tooltip'
 import { backend } from '@/lib/backend'
 import { cn } from '@/lib/cn'
+import { upload } from '@/lib/files'
 import { useNav } from '@/lib/nav'
 import { timeAgo } from '@/lib/time'
 import { keys, queryClient, useBlendTick, useIdeas, vault } from '@/lib/vault'
@@ -287,9 +289,12 @@ function CreateIdeaDialog({
   onCreated: (slug: string) => void
 }) {
   const [name, setName] = useState('')
+  const [images, setImages] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    if (open) setName('')
+    if (!open) return
+    setName('')
+    setImages([])
   }, [open])
 
   const submit = async () => {
@@ -297,6 +302,7 @@ function CreateIdeaDialog({
     setBusy(true)
     try {
       const idea = await vault.createIdea(name)
+      await vault.addInspiration(idea.slug, await Promise.all(images.map(upload)))
       await queryClient.invalidateQueries({ queryKey: keys.ideas })
       onOpenChange(false)
       onCreated(idea.slug)
@@ -314,6 +320,7 @@ function CreateIdeaDialog({
         }}
       >
         <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome" />
+        {open && <Dropzone files={images} onChange={setImages} />}
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancelar

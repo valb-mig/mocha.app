@@ -75,9 +75,13 @@ export function FramePreview({
   const [ref, size] = useSize<HTMLDivElement>()
   const visible = useVisible(ref)
   const [loaded, setLoaded] = useState(false)
+  const [hover, setHover] = useState(false)
+  const frame = useRef<HTMLIFrameElement>(null)
+  const post = () => frame.current?.contentWindow?.postMessage({ mocha: hover ? 'play' : 'pause' }, '*')
   const src = `${backend.frameUrl(path)}?t=${tick}${mode === 'thumb' ? '&thumb' : ''}`
 
   useEffect(() => setLoaded(false), [path])
+  useEffect(post, [hover])
 
   const framed = mode !== 'thumb' && device !== 'desktop'
 
@@ -94,12 +98,18 @@ export function FramePreview({
       {(mode === 'thumb' ? visible : true) && size.w > 0 && (
         <iframe
           key={path}
+          ref={frame}
           src={src}
           title={title ?? path}
           sandbox={backend.frameSandbox}
           tabIndex={mode === 'thumb' ? -1 : 0}
           aria-hidden={mode === 'thumb' || undefined}
-          onLoad={() => setLoaded(true)}
+          onLoad={() => {
+            setLoaded(true)
+            post()
+          }}
+          onMouseEnter={() => setHover(true)}
+          onMouseLeave={() => setHover(false)}
           className={cn(
             'absolute top-0 left-0 origin-top-left border-0 bg-white transition-opacity duration-300',
             mode === 'thumb' && 'pointer-events-none',

@@ -1,0 +1,22 @@
+# mocha
+
+App desktop (Tauri 2 + React 19) que organiza o design de aplicações web por ideia, com um servidor MCP para agentes. Tudo é arquivo no vault (`docs/vault.md`).
+
+## Comandos
+
+- `pnpm dev`: app Tauri. `pnpm dev:web`: só a interface no navegador, lendo o vault pelo Vite.
+- `pnpm check`, `pnpm test`, `pnpm build`: o mesmo que o CI roda.
+- `deploy/install.sh`: instala a release em `~/.local`. A versão instalada é a que o usuário usa no dia a dia.
+
+## Onde fica cada coisa
+
+- `packages/core`: formato do vault (`Vault`, caminhos, tokens, modelo de blend). Sem React nem Tauri; o app usa pelo `backend.fs` e o MCP pelo `nodeFs`.
+- `packages/mcp`: ferramentas e instruções que o agente lê. Mudou o formato do vault ou o jeito de montar um blend, mude as instruções em `src/index.ts` junto.
+- `apps/desktop/src-tauri`: só disco preso ao vault, watcher e protocolo `mocha://`. Lógica nova vai para o `core`, não para o Rust.
+- `apps/desktop/src`: interface. `lib/` para estado e adaptadores, `components/` para peças reusáveis, `screens/` para telas.
+
+## Regras
+
+- Interface em pt-BR, tema escuro só, componentes de `@base-ui/react` com Tailwind.
+- Blend roda em iframe com origem própria por versão; nada dele pode alcançar o app (`docs/architecture.md`).
+- No `pnpm dev` as imagens do briefing não carregam (a página vem de `http://localhost:1420`); teste imagens na build release.

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <style>
+    @font-face {
+      font-family: Fraunces;
+      src: url(../apps/desktop/node_modules/@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2) format('woff2');
+      font-weight: 100 900;
+    }
+    @font-face {
+      font-family: Geist;
+      src: url(../apps/desktop/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2) format('woff2');
+      font-weight: 100 900;
+    }
+    html, body { margin: 0; width: 1280px; height: 640px; overflow: hidden; }
+    body {
+      position: relative;
+      box-sizing: border-box;
+      padding: 64px;
+      background: #15110e;
+      color: #efe5d6;
+      font-family: Geist, sans-serif;
+    }
+    .text { position: relative; z-index: 1; width: 470px; }
+    img.icon { display: block; width: 96px; height: 96px; }
+    h1 {
+      margin: 28px 0 16px;
+      font-family: Fraunces, serif;
+      font-size: 96px;
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      line-height: 1;
+    }
+    p { margin: 0; font-size: 40px; line-height: 1.22; color: #d6c8b5; }
+    p b { color: #dba472; font-weight: 500; }
+    .shot {
+      position: absolute;
+      top: 72px;
+      left: 590px;
+      width: 860px;
+      border-radius: 14px;
+      border: 2px solid #45382e;
+      box-shadow: 0 24px 60px rgb(0 0 0 / 0.55);
+    }
+  </style>
+</head>
+<body>
+  <div class="text">
+    <img class="icon" src="../apps/desktop/app-icon.svg" alt="">
+    <h1>mocha</h1>
+    <p>Organizador de design de aplicações web <b>por ideia</b></p>
+  </div>
+  <img class="shot" src="../docs/images/ideia.png" alt="">
+</body>
+</html>

@@ -16,6 +16,8 @@ mocha.app organiza design de aplicacoes web por ideia. Tudo e arquivo real no va
 
 Estrutura de uma ideia (ideias/<slug>/):
 - briefing/*.md: topicos do briefing escritos pelo usuario (referencias, publico, telas, regras). Imagens em briefing/assets/.
+  As imagens sao referencia visual (o topico Inspiracao junta as que o usuario soltou ao criar a ideia):
+  ler_ideia lista o caminho de cada uma; abra e olhe todas antes de desenhar.
 - blends/vN/: cada versao do blend, que e o design feito a partir do briefing.
   - *.html: uma tela por arquivo (index.html primeiro). O <title> vira o nome da tela no app.
   - tokens.json: paleta (colors), fontes (fonts), raios (radii), espacos (spacing), sombras (shadows).
@@ -28,7 +30,9 @@ Ao montar ou editar um blend:
   var(--radius-*), var(--space-*), var(--shadow-*). Nada de cor ou fonte solta no HTML.
   O nome do token vira a variavel: color "on-primary" -> --color-on-primary.
 - HTML autocontido: CSS inline num <style>, sem build, sem framework. Pode usar JS pequeno inline.
-- Layout de desktop, pensado pra ser reimplementado por outro agente noutra stack.
+- Pensado pra ser reimplementado por outro agente noutra stack.
+- O app mostra cada tela em desktop (1440px), tablet (834px) e celular (390px). Ideia multiplataforma:
+  a mesma tela responde a largura com media queries, em vez de um arquivo por dispositivo.
 - Mudanca grande = versao nova (criar_blend copia a mais nova). Ajuste pequeno = editar a versao atual.
 - Escreva em notas.md o que mudou e por que.
 
@@ -124,10 +128,11 @@ tool(
   { readOnlyHint: true },
   async ({ ideia }) => {
     const slug = await vault.resolveIdea(ideia)
-    const [summary, briefing, blends] = await Promise.all([
+    const [summary, briefing, blends, images] = await Promise.all([
       vault.getIdea(slug),
       vault.briefingMarkdown(slug),
       vault.listBlends(slug),
+      vault.briefingImages(slug),
     ])
     return [
       `# ${summary.name}`,
@@ -135,6 +140,9 @@ tool(
       `pasta: ${abs(ideaDir(slug))}`,
       `imagens do briefing: ${abs(briefingDir(slug))}/assets/ (caminhos no markdown sao relativos a briefing/)`,
       `versoes: ${blends.map((b) => `v${b.version}`).join(', ') || 'nenhuma'}`,
+      ...(images.length
+        ? ['', '# Referencias visuais (abra e olhe cada uma antes de desenhar)', '', ...images.map((p) => `- ${abs(p)}`)]
+        : []),
       '',
       '# Briefing',
       '',

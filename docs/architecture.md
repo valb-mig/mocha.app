@@ -31,3 +31,7 @@ No visor a tela anima só com o mouse em cima. O protocolo injeta nas telas sem 
 ## Atualização ao vivo
 
 Um evento do watcher invalida as consultas da ideia tocada e soma um contador por pasta de versão. O contador entra na URL dos iframes (`?t=<n>`), que recarregam sozinhos. O editor recarrega o tópico aberto quando o arquivo muda e não há nada por salvar.
+
+## Renderer do WebKitGTK
+
+No Linux o app liga `WEBKIT_DISABLE_DMABUF_RENDERER=1` ao iniciar, a não ser que a variável já venha definida. Com o renderer DMABUF, duas ou mais telas paradas com várias camadas de `filter: blur` deixavam o compositor do WebKitGTK 2.54 recompondo sem parar (~120% de CPU numa GPU Intel), e as miniaturas da ideia nunca apareciam. Sem ele, as mesmas telas ficam em 0%.

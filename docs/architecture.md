@@ -24,6 +24,10 @@ Cada versão de blend é servida numa origem própria (`mocha://v<n>.<slug em he
 
 Capas e miniaturas pedem a tela com `?thumb`. Nesse caso o protocolo injeta no `<head>` um CSS que desliga animações e transições e um script que anula `requestAnimationFrame` e `setInterval` e pausa animações SVG e Web Animations no `load`. Sem isso, um blend animado (blur em movimento, SVG com `repeatCount="indefinite"`) faz o WebKit recompor todas as miniaturas a cada quadro e o app trava. O visor mostra a tela sem congelar.
 
+## Visor pausável
+
+No visor a tela anima só com o mouse em cima. O protocolo injeta nas telas sem `?thumb` um controle que recebe `pause` e `play` por `postMessage`: pausado, ele para as animações infinitas e as SVG, segura os `requestAnimationFrame` e pula os `setInterval`; animações curtas, como um fade-in, terminam normalmente. O `FramePreview` manda `play` quando o mouse entra no iframe e `pause` quando sai ou quando a tela recarrega. No WebKitGTK, cada quadro com `backdrop-filter` refaz o blur, então um blend animado parado na tela ocupava o compositor e travava o app.
+
 ## Atualização ao vivo
 
 Um evento do watcher invalida as consultas da ideia tocada e soma um contador por pasta de versão. O contador entra na URL dos iframes (`?t=<n>`), que recarregam sozinhos. O editor recarrega o tópico aberto quando o arquivo muda e não há nada por salvar.

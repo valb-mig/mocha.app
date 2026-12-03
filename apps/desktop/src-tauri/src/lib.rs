@@ -366,13 +366,15 @@ fn tag_end(lower: &[u8], tag: &[u8]) -> Option<usize> {
         .and_then(|i| lower[i..].iter().position(|&b| b == b'>').map(|j| i + j + 1))
 }
 
-fn freeze(html: &[u8]) -> Vec<u8> {
+const PAUSABLE: &str = "<script>(()=>{let paused=false,held=[],queue=[];const raf=requestAnimationFrame.bind(window),every=setInterval.bind(window);window.requestAnimationFrame=f=>paused?(queue.push(f),0):raf(f);window.setInterval=(f,t,...a)=>every(()=>{if(!paused&&typeof f=='function')f(...a)},t);const set=p=>{if(p===paused)return;paused=p;const svgs=document.querySelectorAll('svg');if(p){held=document.getAnimations().filter(a=>a.playState==='running'&&a.effect&&a.effect.getTiming().iterations===Infinity);held.forEach(a=>a.pause());svgs.forEach(s=>s.pauseAnimations())}else{held.forEach(a=>a.play());held=[];svgs.forEach(s=>s.unpauseAnimations());queue.splice(0).forEach(f=>raf(f))}};addEventListener('message',e=>{if(e.source===parent&&e.data&&typeof e.data.mocha==='string')set(e.data.mocha==='pause')})})()</script>";
+
+fn inject(html: &[u8], snippet: &str) -> Vec<u8> {
     let lower = html.to_ascii_lowercase();
     let at = tag_end(&lower, b"<head")
         .or_else(|| tag_end(&lower, b"<html"))
         .or_else(|| tag_end(&lower, b"<!doctype"))
         .unwrap_or(0);
-    [&html[..at], FROZEN.as_bytes(), &html[at..]].concat()
+    [&html[..at], snippet.as_bytes(), &html[at..]].concat()
 }
 
 fn serve(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
@@ -405,7 +407,11 @@ fn serve(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Ve
             } else {
                 guess.to_string()
             };
-            let body = if thumb && guess.subtype() == "html" { freeze(&body) } else { body };
+            let body = match (guess.subtype() == "html", thumb) {
+                (true, true) => inject(&body, FROZEN),
+                (true, false) => inject(&body, PAUSABLE),
+                _ => body,
+            };
             respond(200, &mime, body)
         }
         Err(_) => respond(404, "text/plain", b"nao encontrado".to_vec()),
@@ -454,7 +460,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{freeze, resolve, serve_root, FROZEN};
+    use super::{inject, resolve, serve_root, FROZEN};
     use std::path::Path;
 
     #[test]
@@ -487,8 +493,8 @@ mod tests {
     }
 
     #[test]
-    fn miniatura_congela_logo_no_head() {
-        let frozen = |html: &str| String::from_utf8(freeze(html.as_bytes())).unwrap();
+    fn trecho_entra_logo_no_head() {
+        let frozen = |html: &str| String::from_utf8(inject(html.as_bytes(), FROZEN)).unwrap();
         assert_eq!(
             frozen("<!doctype html><html><head><title>x</title>"),
             format!("<!doctype html><html><head>{FROZEN}<title>x</title>")

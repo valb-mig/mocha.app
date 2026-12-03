@@ -75,7 +75,7 @@ export function FramePreview({
   const [ref, size] = useSize<HTMLDivElement>()
   const visible = useVisible(ref)
   const [loaded, setLoaded] = useState(false)
-  const src = `${backend.frameUrl(path)}?t=${tick}`
+  const src = `${backend.frameUrl(path)}?t=${tick}${mode === 'thumb' ? '&thumb' : ''}`
 
   useEffect(() => setLoaded(false), [path])
 
@@ -109,7 +109,7 @@ export function FramePreview({
           style={place(mode, device, size)}
         />
       )}
-      {!loaded && <Skeleton className="absolute inset-0 rounded-none" />}
+      {!loaded && <Skeleton className={cn('absolute inset-0 rounded-none', mode === 'thumb' && !visible && 'animate-none')} />}
     </div>
   )
 }

@@ -11,8 +11,8 @@ Organizador de design de aplicações web, por ideia. Roda na máquina, sem logi
 ![Uma ideia aberta no mocha: tópicos do briefing à esquerda, o texto com o esboço no meio e as versões do blend à direita](docs/screenshots/ideia.png)
 
 - **Ideia**: um projeto. Tem um briefing e os blends.
-- **Briefing**: tópicos em markdown, estilo Obsidian, com imagens de referência coladas direto no editor.
-- **Blend**: o design feito a partir do briefing, em HTML puro, versionado (`v1`, `v2`…). Cada versão tem telas, paleta, fontes, tokens, assets e notas.
+- **Briefing**: tópicos em markdown, estilo Obsidian, com imagens de referência coladas direto no editor. As imagens soltas ao criar a ideia vão para o tópico **Inspiração**.
+- **Blend**: o design feito a partir do briefing, em HTML puro, versionado (`v1`, `v2`…). Cada versão tem telas, paleta, fontes, tokens, assets e notas, e cada tela abre em desktop, tablet ou celular.
 - **MCP**: agentes leem o briefing, criam e editam blends e aplicam o design em outros projetos.
 
 ## Telas
@@ -30,6 +30,14 @@ Organizador de design de aplicações web, por ideia. Roda na máquina, sem logi
 | Paleta | Fontes |
 | --- | --- |
 | <img src="docs/screenshots/paleta.png" alt="Aba Paleta: as cores do blend agrupadas em base, texto, acento e natureza, com o hex de cada uma"> | <img src="docs/screenshots/fontes.png" alt="Aba Fontes: título, corpo e mono com família, fallback, pesos e uma frase de amostra"> |
+
+## Instalar
+
+```bash
+deploy/install.sh
+```
+
+Compila a versão release e instala em `~/.local`: o binário em `bin/mocha`, o servidor MCP em `lib/mocha/mcp/`, o ícone e o `mocha.desktop`, para o mocha aparecer no lançador e poder ser fixado no dock. Rode de novo para atualizar.
 
 ## Rodar
 

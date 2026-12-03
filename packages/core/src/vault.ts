@@ -39,6 +39,12 @@ import { STARTER_TOKENS, starterScreen } from './template.ts'
 const now = () => new Date().toISOString()
 const stamp = () => now().replace(/[:.]/g, '-')
 const DEFAULT_TOPIC = 'Visão geral'
+const INSPIRATION_TOPIC = 'Inspiração'
+
+export interface Upload {
+  name: string
+  data: Uint8Array
+}
 
 export interface RecursiveFile {
   /** relativo a pasta listada */
@@ -221,6 +227,25 @@ export class Vault {
     for (let i = 2; taken.has(name); i++) name = `${base}-${i}.${ext}`
     await this.fs.writeBytes(joinPath(dir, name), data)
     return `assets/${name}`
+  }
+
+  async addInspiration(slug: string, images: Upload[]): Promise<void> {
+    if (!images.length) return
+    const links: string[] = []
+    for (const image of images) {
+      links.push(`![](${encodeURI(await this.saveBriefingAsset(slug, image.name, image.data))})`)
+    }
+    const path = topicPath(slug, INSPIRATION_TOPIC)
+    const current = (await this.fs.exists(path)) ? (await this.fs.readText(path)).trimEnd() : ''
+    await this.writeTopic(slug, INSPIRATION_TOPIC, [current, ...links].filter(Boolean).join('\n') + '\n')
+  }
+
+  async briefingImages(slug: string): Promise<string[]> {
+    const entries = await this.fs.list(briefingAssetsDir(slug))
+    return entries
+      .filter((e) => !e.dir && IMAGE_EXTS.includes(extname(e.name)))
+      .map((e) => joinPath(briefingAssetsDir(slug), e.name))
+      .sort()
   }
 
   async briefingMarkdown(slug: string): Promise<string> {

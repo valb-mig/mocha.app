@@ -8,7 +8,7 @@ icons="$prefix/share/icons/hicolor"
 
 cd "$root"
 pnpm install --frozen-lockfile
-pnpm --filter @mocha/desktop tauri build --no-bundle
+pnpm build
 
 install -Dm755 "$app/target/release/mocha" "$prefix/bin/mocha"
 install -Dm644 "$root/packages/mcp/dist/mocha-mcp.js" "$prefix/lib/mocha/mcp/mocha-mcp.js"

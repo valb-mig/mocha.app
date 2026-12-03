@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc -p . && tsc -p tsconfig.node.json",
+    "check": "tsc -p . && tsc -p tsconfig.node.json",
     "tauri": "tauri",
     "dev:web": "MOCHA_WEB=1 vite"
   },

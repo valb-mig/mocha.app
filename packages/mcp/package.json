@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/mocha-mcp.js --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
-    "typecheck": "tsc -p ."
+    "check": "tsc -p ."
   },
   "dependencies": {
     "@mocha/core": "workspace:*",

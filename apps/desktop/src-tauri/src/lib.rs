@@ -5,16 +5,20 @@
 
 use std::{
     fs,
+    hash::{DefaultHasher, Hash, Hasher},
+    io::Cursor,
     path::{Path, PathBuf},
-    sync::{mpsc, Mutex},
+    sync::{mpsc, Condvar, Mutex},
     time::{Duration, Instant, UNIX_EPOCH},
 };
+
+use image::{codecs::jpeg::JpegEncoder, metadata::Orientation, DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 
 use notify::{
     event::{AccessKind, AccessMode},
     Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher,
 };
-use percent_encoding::percent_decode_str;
+use percent_encoding::{percent_decode_str, utf8_percent_encode, NON_ALPHANUMERIC};
 use serde::{Deserialize, Serialize};
 use tauri::{
     http,
@@ -22,6 +26,7 @@ use tauri::{
     path::BaseDirectory,
     AppHandle, Emitter, Manager, State,
 };
+use ureq::ResponseExt;
 
 type CmdResult<T> = Result<T, String>;
 
@@ -320,6 +325,62 @@ async fn fs_remove(state: State<'_, AppState>, path: String) -> CmdResult<()> {
     }
 }
 
+// ------------------------------------------------------------------- rede
+// Um GET cru para o `@mocha/core` baixar referencias da web, que a webview nao
+// busca em outra origem (CORS). O que buscar e o que fazer com a resposta
+// (og:image, Pinterest) fica no core.
+
+const MAX_DOWNLOAD: u64 = 30 * 1024 * 1024;
+const USER_AGENT: &str = "mocha/0.1 (+https://github.com/valb-mig/mocha.app)";
+
+#[tauri::command]
+async fn http_get(url: String) -> CmdResult<Response> {
+    tauri::async_runtime::spawn_blocking(move || fetch(&url))
+        .await
+        .map_err(err)?
+}
+
+fn fetch(url: &str) -> CmdResult<Response> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err(format!("so links http e https: {url}"));
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(20)))
+        .user_agent(USER_AGENT)
+        .build()
+        .into();
+    let mut res = agent
+        .get(url)
+        .header("Accept", "text/html,image/*;q=0.9,*/*;q=0.8")
+        .call()
+        .map_err(err)?;
+    let final_url = res.get_uri().to_string();
+    let kind = res
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    let body = res
+        .body_mut()
+        .with_config()
+        .limit(MAX_DOWNLOAD)
+        .read_to_vec()
+        .map_err(err)?;
+    Ok(Response::new(frame(&final_url, &kind, body)))
+}
+
+/// `[u32 LE: tamanho do cabecalho][cabecalho JSON {url, type}][corpo]`: o corpo
+/// vai em bytes, sem base64.
+fn frame(url: &str, kind: &str, body: Vec<u8>) -> Vec<u8> {
+    let head = serde_json::json!({ "url": url, "type": kind }).to_string();
+    let mut out = Vec::with_capacity(4 + head.len() + body.len());
+    out.extend((head.len() as u32).to_le_bytes());
+    out.extend(head.as_bytes());
+    out.extend(body);
+    out
+}
+
 // ----------------------------------------------------------- mocha://
 //
 // `mocha://localhost/<caminho>` serve o vault inteiro para o app (imagens do
@@ -368,6 +429,10 @@ fn tag_end(lower: &[u8], tag: &[u8]) -> Option<usize> {
 
 const PAUSABLE: &str = "<script>(()=>{let paused=false,held=[],queue=[];const raf=requestAnimationFrame.bind(window),every=setInterval.bind(window);window.requestAnimationFrame=f=>paused?(queue.push(f),0):raf(f);window.setInterval=(f,t,...a)=>every(()=>{if(!paused&&typeof f=='function')f(...a)},t);const set=p=>{if(p===paused)return;paused=p;const svgs=document.querySelectorAll('svg');if(p){held=document.getAnimations().filter(a=>a.playState==='running'&&a.effect&&a.effect.getTiming().iterations===Infinity);held.forEach(a=>a.pause());svgs.forEach(s=>s.pauseAnimations())}else{held.forEach(a=>a.play());held=[];svgs.forEach(s=>s.unpauseAnimations());queue.splice(0).forEach(f=>raf(f))}};addEventListener('message',e=>{if(e.source===parent&&e.data&&typeof e.data.mocha==='string')set(e.data.mocha==='pause')})})()</script>";
 
+/// Revisao: as telas do visor falam com o app sobre rolagem e areas marcadas
+/// (`revisao.js`, o mesmo que o `pnpm dev:web` injeta).
+const REVISAO: &str = concat!("<script>", include_str!("revisao.js"), "</script>");
+
 fn inject(html: &[u8], snippet: &str) -> Vec<u8> {
     let lower = html.to_ascii_lowercase();
     let at = tag_end(&lower, b"<head")
@@ -375,6 +440,262 @@ fn inject(html: &[u8], snippet: &str) -> Vec<u8> {
         .or_else(|| tag_end(&lower, b"<!doctype"))
         .unwrap_or(0);
     [&html[..at], snippet.as_bytes(), &html[at..]].concat()
+}
+
+// ------------------------------------------------------------- miniaturas
+//
+// `?thumb` numa imagem devolve ela com no maximo THUMB_WIDTH de largura. O
+// WebKitGTK guarda cada imagem visivel decodificada no tamanho original (uma
+// foto de 12 MP ocupa ~48 MB), e o quadro de referencias com fotos de celular
+// passava de 600 MB so para mostrar uma tela. A miniatura fica no cache do app,
+// fora do vault, com o nome tirado do caminho, da data e do tamanho do arquivo:
+// trocou a imagem, muda a miniatura.
+
+const THUMB_WIDTH: u32 = 640;
+const THUMB_EXTS: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
+
+/// Gerar decodifica a imagem inteira, dezenas de MB numa foto: duas por vez.
+static THUMB_SLOTS: (Mutex<usize>, Condvar) = (Mutex::new(2), Condvar::new());
+
+struct ThumbSlot;
+
+impl ThumbSlot {
+    fn take() -> ThumbSlot {
+        let (lock, free) = &THUMB_SLOTS;
+        let mut left = free.wait_while(lock.lock().unwrap(), |n| *n == 0).unwrap();
+        *left -= 1;
+        ThumbSlot
+    }
+}
+
+impl Drop for ThumbSlot {
+    fn drop(&mut self) {
+        let (lock, free) = &THUMB_SLOTS;
+        *lock.lock().unwrap() += 1;
+        free.notify_one();
+    }
+}
+
+/// `None`: a imagem ja cabe, vai a original.
+fn thumbnail(cache: &Path, path: &Path) -> CmdResult<Option<(&'static str, Vec<u8>)>> {
+    let meta = fs::metadata(path).map_err(err)?;
+    let mtime = meta.modified().map_err(err)?.duration_since(UNIX_EPOCH).map_err(err)?;
+    let key = hash_hex(&(path, mtime.as_nanos(), meta.len(), THUMB_WIDTH));
+    for (ext, mime) in [("jpg", "image/jpeg"), ("png", "image/png")] {
+        if let Ok(bytes) = fs::read(cache.join(format!("{key}.{ext}"))) {
+            return Ok(Some((mime, bytes)));
+        }
+    }
+
+    let mut decoder = ImageReader::open(path)
+        .map_err(err)?
+        .with_guessed_format()
+        .map_err(err)?
+        .into_decoder()
+        .map_err(err)?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let (w, h) = decoder.dimensions();
+    let turned = matches!(
+        orientation,
+        Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH
+    );
+    if (if turned { h } else { w }) <= THUMB_WIDTH {
+        return Ok(None);
+    }
+
+    let _slot = ThumbSlot::take();
+    let mut image = DynamicImage::from_decoder(decoder).map_err(err)?;
+    image.apply_orientation(orientation);
+    let small = image.thumbnail(THUMB_WIDTH, u32::MAX);
+    drop(image);
+    let mut bytes = Vec::new();
+    // Com transparencia (um logo em PNG) fica PNG; foto vira JPEG.
+    let (ext, mime) = if small.color().has_alpha() {
+        small.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png).map_err(err)?;
+        ("png", "image/png")
+    } else {
+        JpegEncoder::new_with_quality(&mut bytes, 82)
+            .encode_image(&small.to_rgb8())
+            .map_err(err)?;
+        ("jpg", "image/jpeg")
+    };
+
+    // Sem cache (disco cheio, sem permissao) a miniatura sai do mesmo jeito.
+    let target = cache.join(format!("{key}.{ext}"));
+    let partial = cache.join(format!("{key}.{ext}.parcial"));
+    let _ = fs::create_dir_all(cache)
+        .and_then(|_| fs::write(&partial, &bytes))
+        .and_then(|_| fs::rename(&partial, &target));
+    Ok(Some((mime, bytes)))
+}
+
+fn hash_hex(value: &impl Hash) -> String {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
+
+// ------------------------------------------------------------------ capas
+//
+// `?capa` numa tela de blend devolve um print dela, JPEG de 640x400. A lista
+// de ideias mostrava cada capa num iframe rodando o HTML (congelado, mas ainda
+// uma pagina inteira por cartao); agora mostra a imagem. O print sai de uma
+// janela escondida do proprio WebKit, na origem da versao e com `?thumb`, e
+// fica no cache do app: uma por tela, trocada quando a versao muda (`?v=`).
+
+const COVER_VIEWPORT: (f64, f64) = (1440.0, 900.0);
+const COVER_WIDTH: i32 = 640;
+
+/// Uma captura por vez: cada uma abre uma janela e um processo do WebKit.
+static CAPTURES: Mutex<u32> = Mutex::new(0);
+
+fn cover(app: &AppHandle, cache: &Path, rel: &str, stamp: &str) -> CmdResult<Vec<u8>> {
+    let screen = hash_hex(&rel);
+    let target = cache.join(format!("{screen}-{}.jpg", hash_hex(&stamp)));
+    if let Ok(bytes) = fs::read(&target) {
+        return Ok(bytes);
+    }
+    let url = blend_url(rel).ok_or("so tela de blend tem capa")?;
+    let mut count = CAPTURES.lock().unwrap();
+    // Quem esperou na fila pode achar a capa pronta.
+    if let Ok(bytes) = fs::read(&target) {
+        return Ok(bytes);
+    }
+    *count += 1;
+    let shot = capture(app, &format!("capa-{count}"), &url)?;
+    drop(count);
+
+    let mut bytes = Vec::new();
+    JpegEncoder::new_with_quality(&mut bytes, 60)
+        .encode_image(&shot)
+        .map_err(err)?;
+    let previous = format!("{screen}-");
+    for entry in fs::read_dir(cache).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&previous) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+    let partial = target.with_extension("jpg.parcial");
+    let _ = fs::create_dir_all(cache)
+        .and_then(|_| fs::write(&partial, &bytes))
+        .and_then(|_| fs::rename(&partial, &target));
+    Ok(bytes)
+}
+
+/// `ideias/<slug>/blends/v<n>/<arquivo>` -> a tela na origem da versao (como o
+/// `frameUrl` do app), congelada.
+fn blend_url(rel: &str) -> Option<String> {
+    let mut parts = rel.trim_start_matches('/').splitn(5, '/');
+    let (root, slug, blends, version, file) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    if root != "ideias" || blends != "blends" || version.strip_prefix('v')?.parse::<u32>().is_err() {
+        return None;
+    }
+    let hex: String = slug.bytes().map(|b| format!("{b:02x}")).collect();
+    let host: Vec<_> = hex.as_bytes().chunks(60).map(String::from_utf8_lossy).collect();
+    let file: Vec<_> = file
+        .split('/')
+        .map(|segment| utf8_percent_encode(segment, NON_ALPHANUMERIC).to_string())
+        .collect();
+    Some(format!("mocha://{version}.{}/{}?thumb", host.join("."), file.join("/")))
+}
+
+#[cfg(target_os = "linux")]
+fn capture(app: &AppHandle, label: &str, url: &str) -> CmdResult<image::RgbImage> {
+    use gtk::prelude::*;
+    use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
+
+    let (loaded, on_loaded) = mpsc::channel();
+    let window = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::External(url.parse().map_err(err)?))
+        .visible(false)
+        .focused(false)
+        .skip_taskbar(true)
+        .inner_size(COVER_VIEWPORT.0, COVER_VIEWPORT.1)
+        .on_page_load(move |_, page| {
+            if page.event() == tauri::webview::PageLoadEvent::Finished {
+                let _ = loaded.send(());
+            }
+        })
+        .build()
+        .map_err(err)?;
+
+    let (shot, on_shot) = mpsc::channel();
+    let result = window
+        .with_webview(|webview| {
+            // O WebKit so desenha em janela realizada; realizar sem mostrar
+            // nao poe nada na tela.
+            let mut widget = webview.inner().upcast::<gtk::Widget>();
+            while let Some(parent) = widget.parent() {
+                widget.show();
+                widget = parent;
+            }
+            widget.realize();
+        })
+        .map_err(err)
+        .and_then(|_| on_loaded.recv_timeout(Duration::from_secs(10)).map_err(|_| "a tela nao carregou em 10 s".to_string()))
+        .and_then(|_| {
+            // Fonte da web costuma chegar depois do load.
+            std::thread::sleep(Duration::from_millis(600));
+            window
+                .with_webview(move |webview| {
+                    let none = None::<&webkit2gtk::gio::Cancellable>;
+                    webview.inner().snapshot(SnapshotRegion::Visible, SnapshotOptions::NONE, none, move |surface| {
+                        let _ = shot.send(surface.map_err(err).and_then(|s| shrink(&s)));
+                    });
+                })
+                .map_err(err)
+        })
+        .and_then(|_| {
+            on_shot
+                .recv_timeout(Duration::from_secs(10))
+                .map_err(|_| "o print nao saiu em 10 s".to_string())
+                .and_then(|shot| shot)
+        });
+    // Fechar a janela nao encerra o processo do WebKit dela (ficava ~100 MB
+    // por captura ate o app fechar): encerra antes.
+    let _ = window.with_webview(|webview| webview.inner().terminate_web_process());
+    let _ = window.destroy();
+    result
+}
+
+/// O print (1440 de largura, ou o dobro em tela HiDPI) reduzido para COVER_WIDTH.
+#[cfg(target_os = "linux")]
+fn shrink(shot: &gtk::cairo::Surface) -> CmdResult<image::RgbImage> {
+    use gtk::cairo::{Context, Filter, Format, ImageSurface};
+
+    let source = ImageSurface::try_from(shot.clone()).map_err(|_| "print sem imagem".to_string())?;
+    let scale = f64::from(COVER_WIDTH) / f64::from(source.width());
+    let height = (f64::from(source.height()) * scale).round() as i32;
+    let mut target = ImageSurface::create(Format::Rgb24, COVER_WIDTH, height).map_err(err)?;
+    {
+        let cr = Context::new(&target).map_err(err)?;
+        cr.scale(scale, scale);
+        cr.set_source_surface(shot, 0.0, 0.0).map_err(err)?;
+        cr.source().set_filter(Filter::Good);
+        cr.paint().map_err(err)?;
+    }
+    target.flush();
+    let stride = target.stride() as usize;
+    let data = target.data().map_err(err)?;
+    // Rgb24 no cairo: B, G, R e um byte vazio por pixel.
+    Ok(image::RgbImage::from_fn(COVER_WIDTH as u32, height as u32, |x, y| {
+        let i = y as usize * stride + x as usize * 4;
+        image::Rgb([data[i + 2], data[i + 1], data[i]])
+    }))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn capture(_: &AppHandle, _: &str, _: &str) -> CmdResult<image::RgbImage> {
+    Err("print das telas so no Linux, por enquanto".into())
+}
+
+/// Resposta que nunca muda para a mesma URL (que leva a data do arquivo em `?v=`).
+fn immutable(mime: &str, body: Vec<u8>) -> http::Response<Vec<u8>> {
+    http::Response::builder()
+        .status(200)
+        .header("Content-Type", mime)
+        .header("Cache-Control", "max-age=31536000, immutable")
+        .body(body)
+        .unwrap()
 }
 
 fn serve(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
@@ -389,7 +710,9 @@ fn serve(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Ve
     let state = app.state::<AppState>();
     let rel = percent_decode_str(request.uri().path()).decode_utf8_lossy().into_owned();
     let host = request.uri().host().unwrap_or_default();
-    let thumb = request.uri().query().is_some_and(|q| q.split('&').any(|p| p == "thumb"));
+    let query = request.uri().query().unwrap_or_default();
+    let thumb = query.split('&').any(|p| p == "thumb");
+    let capa = query.split('&').any(|p| p == "capa");
     let Ok(mut path) = root(&state)
         .and_then(|vault| serve_root(&vault, host))
         .and_then(|base| resolve(&base, &rel))
@@ -398,6 +721,25 @@ fn serve(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Ve
     };
     if path.is_dir() {
         path.push("index.html");
+    }
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    let cache = app.path().app_cache_dir().map_err(err);
+    if capa && ext == "html" {
+        let stamp = query.split('&').find_map(|p| p.strip_prefix("v=")).unwrap_or_default();
+        return match cache.and_then(|dir| cover(app, &dir.join("capas"), &rel, stamp)) {
+            Ok(body) => immutable("image/jpeg", body),
+            Err(e) => {
+                eprintln!("mocha: sem capa de {rel}: {e}");
+                respond(404, "text/plain", e.into_bytes())
+            }
+        };
+    }
+    if thumb && THUMB_EXTS.contains(&ext.as_str()) {
+        match cache.and_then(|dir| thumbnail(&dir.join("miniaturas"), &path)) {
+            Ok(Some((mime, body))) => return immutable(mime, body),
+            Ok(None) => {}
+            Err(e) => eprintln!("mocha: sem miniatura de {}: {e}", path.display()),
+        }
     }
     match fs::read(&path) {
         Ok(body) => {
@@ -409,7 +751,7 @@ fn serve(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Ve
             };
             let body = match (guess.subtype() == "html", thumb) {
                 (true, true) => inject(&body, FROZEN),
-                (true, false) => inject(&body, PAUSABLE),
+                (true, false) => inject(&body, &[PAUSABLE, REVISAO].concat()),
                 _ => body,
             };
             respond(200, &mime, body)
@@ -457,6 +799,7 @@ pub fn run() {
             fs_rename,
             fs_copy,
             fs_remove,
+            http_get,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o mocha");
@@ -464,8 +807,9 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{inject, resolve, serve_root, FROZEN};
-    use std::path::Path;
+    use std::{fs, path::Path};
+
+    use super::{blend_url, frame, inject, resolve, serve_root, thumbnail, FROZEN, REVISAO, THUMB_WIDTH};
 
     #[test]
     fn resolve_fica_dentro_do_vault() {
@@ -506,5 +850,55 @@ mod tests {
         assert_eq!(frozen("<HTML><HEAD lang=\"pt\"><body>"), format!("<HTML><HEAD lang=\"pt\">{FROZEN}<body>"));
         assert_eq!(frozen("<!doctype html><body><header>x"), format!("<!doctype html>{FROZEN}<body><header>x"));
         assert_eq!(frozen("<div>x</div>"), format!("{FROZEN}<div>x</div>"));
+    }
+
+    #[test]
+    fn resposta_http_leva_cabecalho_antes_do_corpo() {
+        let out = frame("https://a.com/x.png", "image/png", vec![1, 2, 3]);
+        let size = u32::from_le_bytes(out[..4].try_into().unwrap()) as usize;
+        let head: serde_json::Value = serde_json::from_slice(&out[4..4 + size]).unwrap();
+        assert_eq!(head["url"], "https://a.com/x.png");
+        assert_eq!(head["type"], "image/png");
+        assert_eq!(&out[4 + size..], &[1, 2, 3]);
+    }
+
+    #[test]
+    fn miniatura_reduz_foto_e_guarda_no_cache() {
+        let dir = std::env::temp_dir().join(format!("mocha-thumb-{}", std::process::id()));
+        let cache = dir.join("cache");
+        fs::create_dir_all(&dir).unwrap();
+        let foto = dir.join("foto.png");
+        image::RgbImage::from_pixel(2000, 1000, image::Rgb([200, 120, 60])).save(&foto).unwrap();
+        let pequena = dir.join("pequena.png");
+        image::RgbImage::from_pixel(300, 200, image::Rgb([0, 0, 0])).save(&pequena).unwrap();
+
+        let (mime, bytes) = thumbnail(&cache, &foto).unwrap().unwrap();
+        assert_eq!(mime, "image/jpeg");
+        let small = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((small.width(), small.height()), (THUMB_WIDTH, THUMB_WIDTH / 2));
+        assert_eq!(fs::read_dir(&cache).unwrap().count(), 1);
+        // Segunda vez sai do cache, igual.
+        assert_eq!(thumbnail(&cache, &foto).unwrap().unwrap().1, bytes);
+        // Imagem que ja cabe vai original.
+        assert!(thumbnail(&cache, &pequena).unwrap().is_none());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn capa_abre_a_tela_na_origem_da_versao() {
+        let url = blend_url("/ideias/café-corvo/blends/v12/telas/menu fixo.html").unwrap();
+        assert_eq!(url, "mocha://v12.636166c3a92d636f72766f/telas/menu%20fixo%2Ehtml?thumb");
+        let host = url.trim_start_matches("mocha://").split('/').next().unwrap();
+        let root = Path::new("/vault");
+        assert_eq!(serve_root(root, host).unwrap(), root.join("ideias/café-corvo/blends/v12"));
+        assert!(blend_url("ideias/x/briefing/a.html").is_none());
+    }
+
+    #[test]
+    fn revisao_vai_inteira_num_script() {
+        assert!(REVISAO.starts_with("<script>") && REVISAO.ends_with("</script>"));
+        // Um </script> no meio fecharia a tag antes da hora.
+        assert_eq!(REVISAO.matches("</script>").count(), 1);
+        assert!(REVISAO.contains("revisao: 'area'"));
     }
 }

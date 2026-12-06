@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { safeJoin, type Entry, type VaultFs } from './fs.ts'
 import { APP_IDENTIFIER } from './paths.ts'
+import { MAX_DOWNLOAD, USER_AGENT, type HttpGet } from './web.ts'
 
 export function nodeFs(root: string): VaultFs {
   const abs = (p: string) => (p === '' ? root : path.join(root, safeJoin('', p)))
@@ -75,4 +76,18 @@ export async function resolveVaultPath(): Promise<string> {
     /* sem config: padrao */
   }
   return defaultVaultPath()
+}
+
+/** GET com limite de tempo e de tamanho, para baixar referencias. */
+export const nodeGet: HttpGet = async (url) => {
+  const res = await fetch(url, {
+    redirect: 'follow',
+    signal: AbortSignal.timeout(20_000),
+    headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,image/*;q=0.9,*/*;q=0.8' },
+  })
+  if (!res.ok) throw new Error(`${res.status} ao baixar ${url}`)
+  if (Number(res.headers.get('content-length') ?? 0) > MAX_DOWNLOAD) throw new Error('arquivo maior que 30 MB')
+  const data = new Uint8Array(await res.arrayBuffer())
+  if (data.length > MAX_DOWNLOAD) throw new Error('arquivo maior que 30 MB')
+  return { url: res.url, type: res.headers.get('content-type') ?? '', data }
 }

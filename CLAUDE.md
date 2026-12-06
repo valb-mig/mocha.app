@@ -7,6 +7,7 @@ App desktop (Tauri 2 + React 19) que organiza o design de aplicações web por i
 - `pnpm dev`: app Tauri. `pnpm dev:web`: só a interface no navegador, lendo o vault pelo Vite.
 - `pnpm check`, `pnpm test`, `pnpm build`: o mesmo que o CI roda.
 - `deploy/install.sh`: instala a release em `~/.local`. A versão instalada é a que o usuário usa no dia a dia.
+- Release no GitHub: tag `vX.Y.Z` igual ao `version` do `tauri.conf.json` dispara `.github/workflows/release.yml` (`.deb`, `.rpm`, AppImage e extensão).
 
 ## Onde fica cada coisa
 

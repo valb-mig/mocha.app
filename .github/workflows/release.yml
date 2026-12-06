@@ -1,0 +1,105 @@
+name: Release
+
+# Uma tag vX.Y.Z publica a release: .deb, .rpm e AppImage do app (com o MCP
+# dentro) e a extensao do navegador. A versao da tag tem de ser a do
+# tauri.conf.json, que e a que vai nos pacotes.
+# Num PR que mexe neste arquivo, so empacota e guarda como artifact, para ver
+# se funciona antes da primeira tag.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['.github/workflows/release.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # As notas listam os commits desde a tag anterior.
+          fetch-depth: 0
+      - name: Versão da tag bate com o app
+        if: github.ref_type == 'tag'
+        run: |
+          app=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
+          if [ "${GITHUB_REF_NAME#v}" != "$app" ]; then
+            echo "::error::a tag é $GITHUB_REF_NAME, mas o tauri.conf.json diz $app"
+            exit 1
+          fi
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+
+      - name: Pacotes do app
+        run: pnpm --filter @mocha/desktop tauri build --bundles deb,rpm,appimage
+        env:
+          # O strip que vem no linuxdeploy nao entende binarios ligados com
+          # toolchains novas e derruba o AppImage.
+          NO_STRIP: true
+      - name: Extensão
+        run: pnpm --filter @mocha/extension build
+      - name: Junta os arquivos
+        run: |
+          version=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
+          bundle=apps/desktop/src-tauri/target/release/bundle
+          mkdir out
+          cp "$bundle"/deb/*.deb "$bundle"/rpm/*.rpm "$bundle"/appimage/*.AppImage out/
+          (cd apps/extension/dist/extension && zip -qr "$GITHUB_WORKSPACE/out/mocha-extensao-$version.zip" .)
+          cp apps/extension/dist/mocha.xpi "out/mocha-extensao-$version.xpi"
+          (cd out && sha256sum * > SHA256SUMS)
+          ls -lh out
+
+      - name: Guarda os pacotes (PR)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mocha-pacotes
+          path: out/
+          retention-days: 7
+
+      - name: Notas
+        if: github.ref_type == 'tag'
+        run: |
+          previous=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          range=${previous:+$previous..}$GITHUB_REF_NAME
+          git log --format='%s' "$range" | awk '
+            /^feat[(:!]/ { feat = feat "\n- " $0; next }
+            /^fix[(:!]/ { fix = fix "\n- " $0; next }
+            { other = other "\n- " $0 }
+            END {
+              if (feat) print "## Novidades" feat "\n"
+              if (fix) print "## Correções" fix "\n"
+              if (other) print "## Outros" other "\n"
+            }' > notas.md
+          cat >> notas.md <<'EOF'
+          ## Instalar
+
+          - Debian e Ubuntu: `.deb`. Fedora: `.rpm`. Outras distros: o `.AppImage`.
+          - No app, `⋯` → **Conectar agente** mostra o comando do MCP, que vem dentro do pacote.
+          - Extensão: o `.zip` descompactado no Chrome e afins (`chrome://extensions` → Modo do desenvolvedor → Carregar sem compactação) ou o `.xpi` no Zen. A ponte que ela usa para escrever no vault ainda é registrada pelo `deploy/install.sh` do repositório ([como instalar](https://github.com/valb-mig/mocha.app/blob/main/docs/extension.md)).
+          EOF
+          cat notas.md
+      - name: Publica
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Tag com sufixo (v0.2.0-beta.1) sai como pre-release.
+          pre=$([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease || true)
+          gh release create "$GITHUB_REF_NAME" out/* --title "mocha $GITHUB_REF_NAME" --notes-file notas.md $pre

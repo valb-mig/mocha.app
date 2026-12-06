@@ -11,6 +11,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 mime_guess = "2.0.5"
 notify = "8"
 percent-encoding = "2.3.2"
@@ -19,3 +20,9 @@ serde_json = "1.0.154"
 tauri = { version = "2.12.5", features = [] }
 tauri-plugin-dialog = "2.8.4"
 tauri-plugin-opener = "2.7.3"
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+
+# As mesmas versoes que o Tauri usa: tirar print das telas para as capas.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+webkit2gtk = "=2.0.2"

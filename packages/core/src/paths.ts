@@ -11,6 +11,10 @@ export const ideaMetaPath = (slug: string) => joinPath(ideaDir(slug), 'ideia.jso
 export const briefingDir = (slug: string) => joinPath(ideaDir(slug), 'briefing')
 export const briefingAssetsDir = (slug: string) => joinPath(briefingDir(slug), 'assets')
 export const topicPath = (slug: string, title: string) => joinPath(briefingDir(slug), `${title}.md`)
+/** `folder` vazio: a raiz do quadro, com as imagens fora de pasta. */
+export const referencesDir = (slug: string, folder = '') => joinPath(ideaDir(slug), 'referencias', folder)
+/** Cada pasta tem o seu: mover ou renomear a pasta leva as notas junto. */
+export const referencesMetaPath = (slug: string, folder = '') => joinPath(referencesDir(slug, folder), 'referencias.json')
 export const blendsDir = (slug: string) => joinPath(ideaDir(slug), 'blends')
 export const blendDir = (slug: string, version: number) => joinPath(blendsDir(slug), `v${version}`)
 export const blendMetaPath = (slug: string, version: number) => joinPath(blendDir(slug, version), 'blend.json')
@@ -18,6 +22,9 @@ export const tokensPath = (slug: string, version: number) => joinPath(blendDir(s
 export const tokensCssPath = (slug: string, version: number) => joinPath(blendDir(slug, version), 'tokens.css')
 export const notesPath = (slug: string, version: number) => joinPath(blendDir(slug, version), 'notas.md')
 export const blendAssetsDir = (slug: string, version: number) => joinPath(blendDir(slug, version), 'assets')
+export const componentsDir = (slug: string, version: number) => joinPath(blendDir(slug, version), 'componentes')
+export const commentsPath = (slug: string, version: number) => joinPath(blendDir(slug, version), 'comentarios.json')
+export const componentsCssPath = (slug: string, version: number) => joinPath(blendDir(slug, version), 'componentes.css')
 
 /** `ideias/<slug>/...` -> slug. Usado para saber o que um evento do watcher tocou. */
 export function slugFromPath(path: string): string | null {

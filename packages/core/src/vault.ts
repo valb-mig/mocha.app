@@ -8,42 +8,85 @@ import {
   blendDir,
   blendMetaPath,
   blendsDir,
+  commentsPath,
+  componentsCssPath,
+  componentsDir,
   briefingAssetsDir,
   briefingDir,
   ideaDir,
   ideaMetaPath,
   notesPath,
   parseVersionDir,
+  referencesDir,
+  referencesMetaPath,
   tokensCssPath,
   tokensPath,
   topicPath,
 } from './paths.ts'
 import {
   BlendMetaSchema,
+  CommentsSchema,
   IdeaMetaSchema,
+  ReferencesMetaSchema,
   TokensSchema,
   type Asset,
   type BlendMeta,
   type BlendVersion,
+  type Comment,
+  type IdeaKind,
   type IdeaMatch,
   type IdeaMeta,
   type IdeaSummary,
+  type Reference,
+  type ReferenceFolder,
+  type ReferenceMeta,
+  type ReferencesMeta,
   type Screen,
   type Tokens,
   type Topic,
 } from './schema.ts'
 import { normalize, safeFileName, slugify, uniqueName } from './slug.ts'
 import { EMPTY_TOKENS, tokensToCss } from './tokens.ts'
-import { STARTER_TOKENS, starterScreen } from './template.ts'
+import {
+  STARTER_COMPONENTS,
+  STARTER_PIECE_COMPONENTS,
+  STARTER_TOKENS,
+  starterPiece,
+  starterPieceSvg,
+  starterScreen,
+} from './template.ts'
+import {
+  checkComponent,
+  checkScreen,
+  componentOrder,
+  componentsToCss,
+  parseComponent,
+  type CoherenceIssue,
+  type ComponentInfo,
+} from './components.ts'
+import { decodeEntities, fetchReference, type HttpGet } from './web.ts'
 
 const now = () => new Date().toISOString()
 const stamp = () => now().replace(/[:.]/g, '-')
 const DEFAULT_TOPIC = 'Visão geral'
-const INSPIRATION_TOPIC = 'Inspiração'
 
 export interface Upload {
   name: string
   data: Uint8Array
+}
+
+/** Nota e link da imagem e a pasta do quadro (pelo nome; a que falta e criada). */
+export type AddReferenceOptions = ReferenceMeta & { folder?: string }
+
+/** `foto.jpg` ou `Pasta/foto.jpg` -> pasta e arquivo; recusa o que saia de `referencias/`. */
+export function splitReference(id: string): { folder: string; file: string } {
+  const parts = id.split('/')
+  const file = parts.pop() ?? ''
+  const folder = parts.join('/')
+  if (parts.length > 1 || [file, folder].some((p) => p === '..' || p === '.' || p.includes('\\')) || !file) {
+    throw new Error(`referencia invalida: ${id}`)
+  }
+  return { folder, file }
 }
 
 export interface RecursiveFile {
@@ -96,9 +139,10 @@ export class Vault {
       name: meta.name,
       createdAt: meta.createdAt,
       updatedAt: diskUpdated > meta.updatedAt ? diskUpdated : meta.updatedAt,
+      kind: meta.kind,
       topicCount: topics.length,
       versions: blends.map((b) => b.version),
-      cover: latest && first ? { version: latest.version, path: first.path } : null,
+      cover: latest && first ? { version: latest.version, path: first.path, updatedAt: latest.updatedAt } : null,
     }
   }
 
@@ -107,7 +151,7 @@ export class Vault {
     if (!(await this.fs.exists(path))) {
       if (!(await this.fs.exists(ideaDir(slug)))) throw new Error(`ideia nao encontrada: ${slug}`)
       const t = now()
-      return { name: slug, createdAt: t, updatedAt: t, topics: [] }
+      return { name: slug, kind: 'app', createdAt: t, updatedAt: t, topics: [] }
     }
     const parsed = IdeaMetaSchema.safeParse(JSON.parse(await this.fs.readText(path)))
     if (!parsed.success) throw new Error(`ideia.json invalido em ${slug}`)
@@ -125,12 +169,12 @@ export class Vault {
     return meta
   }
 
-  async createIdea(name: string): Promise<IdeaSummary> {
+  async createIdea(name: string, kind: IdeaKind = 'app'): Promise<IdeaSummary> {
     const clean = name.trim() || 'Nova ideia'
     const taken = new Set((await this.fs.list(IDEAS_DIR)).map((e) => e.name))
     const slug = uniqueName(slugify(clean), taken, '-')
     const t = now()
-    await this.writeMeta(slug, { name: clean, createdAt: t, updatedAt: t, topics: [DEFAULT_TOPIC] })
+    await this.writeMeta(slug, { name: clean, kind, createdAt: t, updatedAt: t, topics: [DEFAULT_TOPIC] })
     await this.fs.writeText(topicPath(slug, DEFAULT_TOPIC), '')
     await this.fs.mkdir(blendsDir(slug))
     return this.getIdea(slug)
@@ -220,24 +264,18 @@ export class Vault {
 
   /** Grava em `dir` com nome sem colisao e devolve `assets/<nome>`. */
   private async saveAsset(dir: string, fileName: string, data: Uint8Array): Promise<string> {
+    return `assets/${await this.writeUnique(dir, fileName, data)}`
+  }
+
+  /** Grava em `dir` com nome sem colisao e devolve o nome. */
+  private async writeUnique(dir: string, fileName: string, data: Uint8Array): Promise<string> {
     const ext = extname(fileName) || 'png'
     const base = slugify(basename(fileName, `.${ext}`)).slice(0, 40) || 'imagem'
     const taken = new Set((await this.fs.list(dir)).map((e) => e.name))
     let name = `${base}.${ext}`
     for (let i = 2; taken.has(name); i++) name = `${base}-${i}.${ext}`
     await this.fs.writeBytes(joinPath(dir, name), data)
-    return `assets/${name}`
-  }
-
-  async addInspiration(slug: string, images: Upload[]): Promise<void> {
-    if (!images.length) return
-    const links: string[] = []
-    for (const image of images) {
-      links.push(`![](${encodeURI(await this.saveBriefingAsset(slug, image.name, image.data))})`)
-    }
-    const path = topicPath(slug, INSPIRATION_TOPIC)
-    const current = (await this.fs.exists(path)) ? (await this.fs.readText(path)).trimEnd() : ''
-    await this.writeTopic(slug, INSPIRATION_TOPIC, [current, ...links].filter(Boolean).join('\n') + '\n')
+    return name
   }
 
   async briefingImages(slug: string): Promise<string[]> {
@@ -254,6 +292,216 @@ export class Vault {
       topics.map(async (t) => `## ${t.title}\n\n${(await this.readTopic(slug, t.title)).trim()}\n`),
     )
     return parts.join('\n')
+  }
+
+  // ----------------------------------------------------------- referencias
+
+  /**
+   * Pastas do quadro, uma por contexto, em ordem alfabetica. Um nivel so: a
+   * pasta e `referencias/<nome>/`, com as imagens e o `referencias.json` dela.
+   */
+  async listReferenceFolders(slug: string): Promise<ReferenceFolder[]> {
+    const dirs = (await this.fs.list(referencesDir(slug))).filter((e) => e.dir && !e.name.startsWith('.'))
+    const folders = await Promise.all(
+      dirs.map(async (d) => {
+        const refs = await this.listReferencesIn(slug, d.name)
+        return { name: d.name, path: referencesDir(slug, d.name), count: refs.length, covers: refs.slice(0, 3) }
+      }),
+    )
+    return folders.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  }
+
+  /**
+   * Imagens de uma pasta (`''` e a raiz, as fora de pasta), da mais nova para a
+   * mais antiga, com nota e link. Sem `folder`, todas: a raiz e cada pasta.
+   */
+  async listReferences(slug: string, folder?: string): Promise<Reference[]> {
+    if (folder !== undefined) return this.listReferencesIn(slug, folder)
+    const folders = await this.listReferenceFolders(slug)
+    const all = await Promise.all(['', ...folders.map((f) => f.name)].map((f) => this.listReferencesIn(slug, f)))
+    return all.flat()
+  }
+
+  private async listReferencesIn(slug: string, folder: string): Promise<Reference[]> {
+    const dir = this.referenceDir(slug, folder)
+    const [entries, meta] = await Promise.all([this.fs.list(dir), this.readReferencesMeta(slug, folder)])
+    return entries
+      .filter((e) => !e.dir && IMAGE_EXTS.includes(extname(e.name)))
+      .map((e) => ({
+        id: joinPath(folder, e.name),
+        file: e.name,
+        folder,
+        path: joinPath(dir, e.name),
+        note: meta[e.name]?.note ?? '',
+        link: meta[e.name]?.link,
+        size: e.size,
+        mtime: e.mtime,
+      }))
+      .sort((a, b) => b.mtime - a.mtime || a.file.localeCompare(b.file))
+  }
+
+  async createReferenceFolder(slug: string, name = 'Nova pasta'): Promise<string> {
+    const taken = new Set((await this.fs.list(referencesDir(slug))).map((e) => e.name))
+    const unique = uniqueName(safeFileName(name), taken)
+    await this.fs.mkdir(referencesDir(slug, unique))
+    await this.patchMeta(slug, (m) => m)
+    return unique
+  }
+
+  async renameReferenceFolder(slug: string, from: string, to: string): Promise<string> {
+    const clean = safeFileName(to)
+    if (clean === from) return from
+    const taken = new Set((await this.fs.list(referencesDir(slug))).map((e) => e.name).filter((n) => n !== from))
+    const unique = uniqueName(clean, taken)
+    await this.fs.rename(this.referenceDir(slug, from), referencesDir(slug, unique))
+    await this.patchMeta(slug, (m) => m)
+    return unique
+  }
+
+  /** A pasta inteira vai para a lixeira do vault, com as imagens e as notas. */
+  async trashReferenceFolder(slug: string, name: string): Promise<void> {
+    await this.fs.rename(this.referenceDir(slug, name), joinPath(TRASH_DIR, `${stamp()}-${slug}`, 'referencias', name))
+    await this.patchMeta(slug, (m) => m)
+  }
+
+  /**
+   * Pasta pelo nome que alguem escreveu ("checkout" acha "Checkout"); a que nao
+   * existe e criada. Vazio e a raiz.
+   */
+  async resolveReferenceFolder(slug: string, name: string | undefined, create = true): Promise<string> {
+    const wanted = name?.trim()
+    if (!wanted) return ''
+    const folders = (await this.fs.list(referencesDir(slug))).filter((e) => e.dir).map((e) => e.name)
+    const found = folders.find((f) => f === wanted) ?? folders.find((f) => normalize(f) === normalize(wanted))
+    if (found) return found
+    if (!create) {
+      throw new Error(`pasta de referencias nao encontrada: ${wanted} (${folders.length ? `ha: ${folders.join(', ')}` : 'o quadro nao tem pastas'})`)
+    }
+    return this.createReferenceFolder(slug, wanted)
+  }
+
+  async addReferences(slug: string, images: Upload[], folder = ''): Promise<void> {
+    if (!images.length) return
+    for (const image of images) await this.storeReference(slug, image, folder)
+    await this.patchMeta(slug, (m) => m)
+  }
+
+  /**
+   * Imagem igual byte a byte a uma da mesma pasta nao entra de novo (`existed`):
+   * so ganha a nota e o link que ainda nao tinha. `folder` e criada se faltar.
+   */
+  async addReference(slug: string, image: Upload, options: AddReferenceOptions = {}): Promise<Reference & { existed: boolean }> {
+    const folder = await this.resolveReferenceFolder(slug, options.folder)
+    const { file, existed } = await this.storeReference(slug, image, folder)
+    const current = (await this.readReferencesMeta(slug, folder))[file] ?? {}
+    const note = current.note ?? (options.note?.trim() || undefined)
+    const link = current.link ?? (options.link?.trim() || undefined)
+    if (note !== current.note || link !== current.link) {
+      await this.patchReferencesMeta(slug, folder, (all) => ({ ...all, [file]: { note, link } }))
+    } else {
+      await this.patchMeta(slug, (m) => m)
+    }
+    const path = joinPath(referencesDir(slug, folder), file)
+    return { id: joinPath(folder, file), file, folder, path, note: note ?? '', link, size: image.data.length, mtime: Date.now(), existed }
+  }
+
+  /** `url` de uma imagem ou de uma pagina (vem a imagem de previa dela). */
+  async addReferenceFromUrl(
+    slug: string,
+    url: string,
+    get: HttpGet,
+    options: AddReferenceOptions = {},
+  ): Promise<Reference & { existed: boolean }> {
+    const { image, link } = await fetchReference(url, get, options.link)
+    return this.addReference(slug, image, { ...options, link })
+  }
+
+  /** `id`: `foto.jpg` ou `Pasta/foto.jpg`. */
+  async setReferenceNote(slug: string, id: string, note: string): Promise<void> {
+    const { folder, file } = splitReference(id)
+    const all = await this.readReferencesMeta(slug, folder)
+    const clean = note.trim() || undefined
+    if (all[file]?.note === clean) return
+    await this.patchReferencesMeta(slug, folder, (current) => ({ ...current, [file]: { ...current[file], note: clean } }))
+  }
+
+  async trashReference(slug: string, id: string): Promise<void> {
+    const { folder, file } = splitReference(id)
+    await this.fs.rename(
+      joinPath(this.referenceDir(slug, folder), file),
+      joinPath(TRASH_DIR, `${stamp()}-${slug}`, 'referencias', folder, file),
+    )
+    if (file in (await this.readReferencesMeta(slug, folder))) {
+      await this.patchReferencesMeta(slug, folder, ({ [file]: _, ...rest }) => rest)
+    } else {
+      await this.patchMeta(slug, (m) => m)
+    }
+  }
+
+  /** Leva a imagem, com nota e link, para outra pasta (`''`: fora de pasta). Devolve como ficou. */
+  async moveReference(slug: string, id: string, to: string): Promise<Reference> {
+    const { folder, file } = splitReference(id)
+    const target = await this.resolveReferenceFolder(slug, to)
+    const from = joinPath(this.referenceDir(slug, folder), file)
+    if (target === folder) return (await this.listReferencesIn(slug, folder)).find((r) => r.file === file)!
+    const dir = referencesDir(slug, target)
+    const taken = new Set((await this.fs.list(dir)).map((e) => e.name))
+    const ext = extname(file)
+    const base = basename(file, `.${ext}`)
+    let name = file
+    for (let i = 2; taken.has(name); i++) name = `${base}-${i}.${ext}`
+    await this.fs.rename(from, joinPath(dir, name))
+    const meta = (await this.readReferencesMeta(slug, folder))[file]
+    if (meta) {
+      await this.patchReferencesMeta(slug, folder, ({ [file]: _, ...rest }) => rest)
+      await this.patchReferencesMeta(slug, target, (all) => ({ ...all, [name]: meta }))
+    } else {
+      await this.patchMeta(slug, (m) => m)
+    }
+    return (await this.listReferencesIn(slug, target)).find((r) => r.file === name)!
+  }
+
+  /** Pasta do quadro ja existente; recusa nome que saia de `referencias/`. */
+  private referenceDir(slug: string, folder: string): string {
+    if (!folder) return referencesDir(slug)
+    if (folder.includes('/') || folder.includes('\\')) throw new Error(`pasta de referencias invalida: ${folder}`)
+    return safeJoin(referencesDir(slug), folder)
+  }
+
+  private async storeReference(slug: string, image: Upload, folder = ''): Promise<{ file: string; existed: boolean }> {
+    const dir = this.referenceDir(slug, folder)
+    const sameSize = (await this.fs.list(dir)).filter((e) => !e.dir && e.size === image.data.length)
+    for (const e of sameSize) {
+      const bytes = await this.fs.readBytes(joinPath(dir, e.name))
+      if (bytes.every((b, i) => b === image.data[i])) return { file: e.name, existed: true }
+    }
+    return { file: await this.writeUnique(dir, image.name, image.data), existed: false }
+  }
+
+  private async readReferencesMeta(slug: string, folder = ''): Promise<ReferencesMeta> {
+    const path = referencesMetaPath(slug, folder)
+    if (!(await this.fs.exists(path))) return {}
+    try {
+      const parsed = ReferencesMetaSchema.safeParse(JSON.parse(await this.fs.readText(path)))
+      return parsed.success ? parsed.data : {}
+    } catch {
+      // Escrita pela metade de outro lado (ADR-001): sem notas desta vez.
+      return {}
+    }
+  }
+
+  /** Entradas sem nota nem link saem do arquivo; sem nenhuma, o arquivo sai. */
+  private async patchReferencesMeta(
+    slug: string,
+    folder: string,
+    patch: (all: ReferencesMeta) => ReferencesMeta,
+  ): Promise<void> {
+    const all = patch(await this.readReferencesMeta(slug, folder))
+    const clean = Object.fromEntries(Object.entries(all).filter(([, m]) => m.note || m.link))
+    const path = referencesMetaPath(slug, folder)
+    if (Object.keys(clean).length) await this.fs.writeText(path, JSON.stringify(clean, null, 2) + '\n')
+    else if (await this.fs.exists(path)) await this.fs.remove(path)
+    await this.patchMeta(slug, (m) => m)
   }
 
   // ---------------------------------------------------------------- blends
@@ -328,10 +576,22 @@ export class Vault {
     if (from !== undefined) {
       if (!existing.some((b) => b.version === from)) throw new Error(`versao v${from} nao existe`)
       await this.fs.copy(blendDir(slug, from), dir)
+      // Comentario e da versao comentada: a copia nao herda (e uma copia, nada se perde).
+      await this.fs.remove(commentsPath(slug, next))
     } else {
       const meta = await this.readMeta(slug)
+      const piece = meta.kind === 'piece'
       await this.writeTokens(slug, next, STARTER_TOKENS)
-      await this.fs.writeText(joinPath(dir, 'index.html'), starterScreen(meta.name))
+      for (const [file, html] of Object.entries(piece ? STARTER_PIECE_COMPONENTS : STARTER_COMPONENTS)) {
+        await this.fs.writeText(joinPath(componentsDir(slug, next), file), html)
+      }
+      await this.buildComponents(slug, next)
+      if (piece) {
+        await this.fs.writeText(joinPath(blendAssetsDir(slug, next), 'peca.svg'), starterPieceSvg(meta.name))
+        await this.fs.writeText(joinPath(dir, 'index.html'), starterPiece(meta.name))
+      } else {
+        await this.fs.writeText(joinPath(dir, 'index.html'), starterScreen(meta.name))
+      }
     }
     const blendMeta: BlendMeta = { createdAt: now(), ...(from !== undefined ? { basedOn: from } : {}) }
     await this.fs.writeText(blendMetaPath(slug, next), JSON.stringify(blendMeta, null, 2) + '\n')
@@ -342,6 +602,13 @@ export class Vault {
 
   async trashBlend(slug: string, version: number): Promise<void> {
     await this.fs.rename(blendDir(slug, version), joinPath(TRASH_DIR, `${stamp()}-${slug}-v${version}`))
+  }
+
+  /** Regenera o `tokens.css` se ele nao bate com o `tokens.json` (editado direto no disco). */
+  async buildTokensCss(slug: string, version: number): Promise<void> {
+    const css = tokensToCss(await this.readTokens(slug, version))
+    const path = tokensCssPath(slug, version)
+    if (!(await this.fs.exists(path)) || (await this.fs.readText(path)) !== css) await this.fs.writeText(path, css)
   }
 
   async readTokens(slug: string, version: number): Promise<Tokens> {
@@ -363,16 +630,112 @@ export class Vault {
     return this.fs.readText(safeJoin(blendDir(slug, version), file))
   }
 
-  /** `tokens.json` passa pela validacao e regenera o `tokens.css`. */
+  /**
+   * `tokens.json` passa pela validacao e regenera o `tokens.css`; um
+   * `componentes/*.html` regenera o `componentes.css`. Os dois gerados nao se
+   * escrevem a mao.
+   */
   async writeBlendFile(slug: string, version: number, file: string, content: string): Promise<string> {
     const path = safeJoin(blendDir(slug, version), file)
     if (!(await this.fs.exists(blendDir(slug, version)))) throw new Error(`versao v${version} nao existe`)
+    if (path === tokensCssPath(slug, version)) throw new Error('tokens.css e gerado: escreva o tokens.json')
+    if (path === componentsCssPath(slug, version)) throw new Error('componentes.css e gerado: escreva componentes/*.html')
     if (path === tokensPath(slug, version)) {
       await this.writeTokens(slug, version, TokensSchema.parse(JSON.parse(content)))
     } else {
       await this.fs.writeText(path, content)
+      if (isComponentFile(slug, version, path)) await this.buildComponents(slug, version)
     }
     return path
+  }
+
+  // ----------------------------------------------------------- comentarios
+
+  async listComments(slug: string, version: number): Promise<Comment[]> {
+    const path = commentsPath(slug, version)
+    if (!(await this.fs.exists(path))) return []
+    try {
+      const parsed = CommentsSchema.safeParse(JSON.parse(await this.fs.readText(path)))
+      return parsed.success ? parsed.data : []
+    } catch {
+      // Escrita pela metade de outro lado (ADR-001).
+      return []
+    }
+  }
+
+  async addComment(slug: string, version: number, comment: Omit<Comment, 'id' | 'createdAt'>): Promise<Comment> {
+    const created: Comment = { ...comment, id: `c${Date.now().toString(36)}`, createdAt: now() }
+    await this.patchComments(slug, version, (all) => [...all, created])
+    return created
+  }
+
+  /** `answer` e o que o agente fez; sem `resolved`, reabre. */
+  async resolveComment(slug: string, version: number, id: string, resolved: boolean, answer?: string): Promise<Comment> {
+    let found: Comment | undefined
+    await this.patchComments(slug, version, (all) =>
+      all.map((c) => {
+        if (c.id !== id) return c
+        found = resolved
+          ? { ...c, resolvedAt: now(), ...(answer?.trim() ? { answer: answer.trim() } : {}) }
+          : { ...c, resolvedAt: undefined, answer: undefined }
+        return found
+      }),
+    )
+    if (!found) throw new Error(`comentario ${id} nao existe na v${version}`)
+    return found
+  }
+
+  async deleteComment(slug: string, version: number, id: string): Promise<void> {
+    await this.patchComments(slug, version, (all) => all.filter((c) => c.id !== id))
+  }
+
+  private async patchComments(slug: string, version: number, patch: (all: Comment[]) => Comment[]): Promise<void> {
+    if (!(await this.fs.exists(blendDir(slug, version)))) throw new Error(`versao v${version} nao existe`)
+    const all = patch(await this.listComments(slug, version))
+    await this.fs.writeText(commentsPath(slug, version), JSON.stringify(all, null, 2) + '\n')
+    await this.patchMeta(slug, (m) => m)
+  }
+
+  // ----------------------------------------------------------- componentes
+
+  async listComponents(slug: string, version: number): Promise<ComponentInfo[]> {
+    const dir = componentsDir(slug, version)
+    const entries = (await this.fs.list(dir)).filter((e) => !e.dir && extname(e.name) === 'html')
+    const components = await Promise.all(
+      entries.map(async (e) => {
+        const path = joinPath(dir, e.name)
+        return parseComponent(e.name, path, await this.fs.readText(path))
+      }),
+    )
+    return components.sort(componentOrder)
+  }
+
+  /**
+   * Regenera o `componentes.css` se ele mudou. Quem edita `componentes/` direto
+   * no disco depende disto: o app chama ao ver a pasta mudar, o MCP no
+   * `verificar_blend`.
+   */
+  async buildComponents(slug: string, version: number): Promise<ComponentInfo[]> {
+    const components = await this.listComponents(slug, version)
+    const path = componentsCssPath(slug, version)
+    const exists = await this.fs.exists(path)
+    if (!components.length && !exists) return components
+    const css = componentsToCss(components)
+    if (!exists || (await this.fs.readText(path)) !== css) await this.fs.writeText(path, css)
+    return components
+  }
+
+  /** Versao sem `componentes/` e do jeito antigo: nao ha o que cobrar das telas. */
+  async checkBlend(slug: string, version: number): Promise<CoherenceIssue[]> {
+    const [blend, components] = await Promise.all([this.getBlend(slug, version), this.listComponents(slug, version)])
+    if (!components.length) return []
+    const known = new Set(components.flatMap((c) => c.classes))
+    const dir = blendDir(slug, version)
+    const checks = await Promise.all([
+      ...components.map(async (c) => checkComponent(`componentes/${c.file}`, await this.fs.readText(c.path))),
+      ...blend.screens.map(async (s) => checkScreen(s.file, await this.fs.readText(joinPath(dir, s.file)), known)),
+    ])
+    return checks.flat()
   }
 
   async listBlendFiles(slug: string, version: number): Promise<RecursiveFile[]> {
@@ -451,11 +814,6 @@ export class Vault {
   }
 }
 
-function decodeEntities(text: string): string {
-  return text
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
+function isComponentFile(slug: string, version: number, path: string): boolean {
+  return path.startsWith(componentsDir(slug, version) + '/') && extname(path) === 'html'
 }

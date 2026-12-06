@@ -5,24 +5,113 @@ Tudo que o mocha guarda é arquivo comum numa pasta, `~/Mocha` por padrão. O me
 ```
 ~/Mocha/
   ideias/<slug>/
-    ideia.json                 nome, datas, ordem dos tópicos
+    ideia.json                 nome, tipo (aplicação ou peça única), datas, ordem dos tópicos
+    referencias/               quadro de referências: uma imagem por arquivo
+      referencias.json         nota e link de origem de cada imagem
+      Checkout/                uma pasta por contexto, com as imagens
+        referencias.json       e as notas dela
     briefing/
       Visão geral.md           um arquivo por tópico; o título é o nome do arquivo
-      Inspiração.md            imagens soltas ao criar a ideia
       assets/                  imagens coladas ou soltas no editor
     blends/
       v1/
-        index.html             uma tela por .html; o <title> vira o nome da tela
         tokens.json            colors, fonts, radii, spacing, shadows
         tokens.css             gerado do tokens.json (var(--color-*), var(--font-*)…)
+        componentes/
+          botao.html           um componente por arquivo: CSS e uma seção por variante
+        componentes.css        gerado dos componentes
+        index.html             uma tela por .html; o <title> vira o nome da tela
         notas.md               o que mudou nesta versão
         blend.json             data e versão de origem
+        comentarios.json       comentários de revisão nas telas desta versão
         assets/                svgs, imagens, fontes
   .lixeira/                    nada é apagado de vez; vem para cá
 ```
 
 Dá para editar tudo por fora (editor, agente, git): o app observa a pasta e atualiza na hora, inclusive os iframes das telas. Quando aparece uma versão nova, o visor passa para ela, a não ser que você tenha escolhido outra versão.
 
+## Referências
+
+O quadro mostra as imagens de `referencias/`, da mais nova para a mais antiga. Entram soltas ou coladas no app, por um link (de imagem ou de página, que traz a imagem de prévia), pela [extensão do navegador](extension.md) ou pelo `adicionar_referencia` do MCP. Imagem copiada para a pasta por fora também aparece.
+
+O quadro se separa em pastas, uma por contexto (checkout, tipografia, concorrentes…), para o agente poder olhar só as imagens de uma delas. Cada pasta é uma pasta de verdade, `referencias/<nome>/`, com o nome como aparece no app (acento e espaço inclusos), as imagens e o `referencias.json` dela: mover ou renomear a pasta por fora leva as notas junto. Há um nível só; as imagens fora de pasta ficam na raiz. No app, as pastas aparecem como cartões no topo do quadro e abaixo de **Referências** na barra lateral; arrastar uma imagem até uma delas a move, e o clique direito tem **Mover para**. O que entra (solto, colado, por link) vai para a pasta aberta. Uma pasta na lixeira vai inteira para `.lixeira/`, com as imagens.
+
+```json
+{
+  "pin.jpg": { "note": "o menu em pílulas", "link": "https://br.pinterest.com/pin/123/" }
+}
+```
+
+`referencias.json` só guarda as imagens que têm nota ou link. O `ler_ideia` do MCP entrega ao agente o caminho de cada imagem com a nota e o link, agrupado por pasta, e o `ler_referencias` entrega uma pasta só. Ideias criadas antes do quadro guardavam as imagens da criação no tópico `Inspiração.md`, que continua um tópico comum.
+
+## Aplicação ou peça única
+
+Toda ideia é de um tipo, no `ideia.json` (`"kind"`). **Aplicação** (`app`, o padrão, e o que vale para ideias de antes do campo) tem telas que o visor mostra em desktop, tablet e celular. **Peça única** (`piece`) é uma peça só (logo, ícone, cartaz, ilustração): o entregável é um arquivo em `assets/`, como `logo.svg`, só formas e sem fonte, e as telas viram pranchas de 1440 × 900 que apresentam a peça (a principal, construção, variações, aplicações). Na peça, o visor chama as telas de Pranchas e não mostra o seletor de dispositivo. Uma versão de peça criada do zero vem com a base, o componente Prancha, uma peça de exemplo em `assets/peca.svg` e a prancha principal.
+
+O tipo se escolhe ao criar a ideia, no app ou pelo `criar_ideia` do MCP.
+
+## Componentes
+
+Um blend tem três camadas: **tokens → componentes → telas**. A tela só arruma; quem pinta é o componente. Assim o mesmo botão, a mesma caixa e o mesmo alerta aparecem iguais em todas as telas, e uma mudança num componente vale para o blend inteiro.
+
+Cada componente é um `componentes/<nome>.html`:
+
+```html
+<title>Botão</title>
+<meta name="description" content="Ação. Um primário por área; fantasma para ações discretas.">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../componentes.css">
+<style data-componente>
+  .botao { … }            /* só var(--*) dos tokens */
+  .botao--primario { … }
+</style>
+…
+<section data-variante="Primário"><button class="botao botao--primario">Salvar</button></section>
+<section data-variante="Desabilitado"><button class="botao botao--primario" disabled>Salvar</button></section>
+```
+
+O `componentes.css` junta o `<style data-componente>` de todos (a `base.html`, com reset, corpo, títulos e o `color-scheme` que as barras de rolagem e os controles nativos seguem, vem primeiro) e traz as regras da vitrine: aberto no app, na aba **Componentes** do visor, ou direto num navegador, cada `<section data-variante>` aparece como um bloco com o nome em cima. Nunca se edita a mão: o mocha regenera quando um componente muda, inclusive quando um agente escreve direto no disco com o app aberto.
+
+Uma versão criada do zero já vem com um kit (base, botão, campo, caixa, alerta e modal) e uma tela que usa só ele.
+
+### O que conta como fugir da regra
+
+O verificador aponta, no visor (ao lado do seletor de dispositivo) e nas respostas do MCP:
+
+- propriedade visual no `<style>` ou no `style=""` de uma tela: cor, fundo, borda, raio, sombra, fonte, opacidade, transição, animação. Layout (grid, flex, gap, margem, tamanho, posição) pode;
+- cor solta (`#hex`, `rgb()`, `oklch()`…) numa tela ou num componente, em vez de `var(--color-*)`;
+- classe que nem um componente nem o layout da própria tela define;
+- `<button>`, `<input>`, `<select>`, `<textarea>` ou `<dialog>` sem classe de componente;
+- tela que não linka `componentes.css`, componente sem CSS ou sem variante, base sem `color-scheme`.
+
+É aviso, não bloqueio. Versão sem `componentes/` é do jeito antigo e não recebe avisos.
+
 ## Telas
 
-Cada `.html` da versão é uma tela, desenhada com os tokens (`<link rel="stylesheet" href="tokens.css">`). O visor mostra a tela em desktop (1440px), tablet (834px) ou celular (390px); uma ideia multiplataforma usa media queries na mesma tela em vez de um arquivo por dispositivo.
+Cada `.html` da versão é uma tela, montada com os componentes (`<link rel="stylesheet" href="tokens.css">` e `<link rel="stylesheet" href="componentes.css">`). O visor mostra a tela em desktop (1440px), tablet (834px) ou celular (390px); uma ideia multiplataforma usa media queries na mesma tela em vez de um arquivo por dispositivo.
+
+## Comentários de revisão
+
+No visor, **Revisar** liga o modo de revisão: arrasta-se um retângulo sobre a tela, escreve-se o que corrigir, e o comentário fica numerado em cima da área. A lista ao lado tem todos os da versão; clicar num leva à tela, ao dispositivo e à posição dele. Dá para resolver, reabrir e excluir.
+
+Os comentários ficam em `comentarios.json` na pasta da versão, porque falam daquelas telas: uma versão nova não herda os da anterior. Cada um guarda:
+
+```json
+{
+  "id": "c1abc2de",
+  "screen": "index.html",
+  "device": "desktop",
+  "area": { "x": 120, "y": 640, "width": 380, "height": 96 },
+  "text": "Botão grande demais, alinhar com o campo",
+  "target": {
+    "selector": "main.painel > form.busca",
+    "text": "Buscar ideias Buscar",
+    "elements": [{ "tag": "button", "classes": ["botao", "botao--primario"], "text": "Buscar" }]
+  },
+  "createdAt": "2026-12-06T14:03:11.000Z",
+  "resolvedAt": "2026-12-06T14:20:40.000Z",
+  "answer": "Botão passou para a variante pequena, alinhado ao campo"
+}
+```
+
+A área é em px do conteúdo que rola (a página ou, numa tela de app com painéis, o maior painel rolável), na largura do dispositivo em que foi marcada; com `"fixed": true` ela está num pedaço que não rola, como um cabeçalho fixo ou uma barra lateral, e vale em px da janela. `target` é o que estava sob a área: o menor elemento que a cobre quase toda (seletor e texto, para saber qual dos cartões iguais é) e, dentro dele, os componentes e elementos com sentido (botão, título, imagem…) que caem na área. O agente lê com `ler_comentarios` e responde com `resolver_comentario` (ver `docs/mcp.md`).

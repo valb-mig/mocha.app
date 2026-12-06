@@ -12,11 +12,13 @@ App desktop (Tauri 2 + React 19) que organiza o design de aplicações web por i
 
 - `packages/core`: formato do vault (`Vault`, caminhos, tokens, modelo de blend). Sem React nem Tauri; o app usa pelo `backend.fs` e o MCP pelo `nodeFs`.
 - `packages/mcp`: ferramentas e instruções que o agente lê. Mudou o formato do vault ou o jeito de montar um blend, mude as instruções em `src/index.ts` junto.
-- `apps/desktop/src-tauri`: só disco preso ao vault, watcher e protocolo `mocha://`. Lógica nova vai para o `core`, não para o Rust.
+- `apps/desktop/src-tauri`: só disco preso ao vault, watcher, protocolo `mocha://` (com miniaturas das referências e prints das capas) e um GET cru para referências. Lógica nova vai para o `core`, não para o Rust.
 - `apps/desktop/src`: interface. `lib/` para estado e adaptadores, `components/` para peças reusáveis, `screens/` para telas.
+- `apps/extension`: extensão do navegador (Chrome e afins, Zen) e o host de native messaging que escreve no vault pelo `core` (`docs/extension.md`).
 
 ## Regras
 
 - Interface em pt-BR, tema escuro só, componentes de `@base-ui/react` com Tailwind.
 - Blend roda em iframe com origem própria por versão; nada dele pode alcançar o app (`docs/architecture.md`).
+- Blend em três camadas: tokens → componentes → telas. Tela só faz layout; o visual mora em `componentes/` (`docs/vault.md`).
 - No `pnpm dev` as imagens do briefing não carregam (a página vem de `http://localhost:1420`); teste imagens na build release.

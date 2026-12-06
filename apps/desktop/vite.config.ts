@@ -1,11 +1,11 @@
-import { watch } from 'node:fs'
+import { readFileSync, watch } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import tailwind from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { extname } from '@mocha/core'
-import { nodeFs, resolveVaultPath } from '@mocha/core/node'
+import { nodeFs, nodeGet, resolveVaultPath } from '@mocha/core/node'
 
 /**
  * `pnpm dev:web`: o app no navegador, sem Tauri, lendo o vault de verdade por
@@ -13,6 +13,8 @@ import { nodeFs, resolveVaultPath } from '@mocha/core/node'
  * MOCHA_WEB=1, e as rotas pedem um cabecalho proprio para que outra pagina
  * aberta no navegador nao consiga escrever no vault.
  */
+const REVISAO = readFileSync(fileURLToPath(new URL('./src-tauri/src/revisao.js', import.meta.url)), 'utf8')
+
 function devVault(): Plugin {
   const MIME: Record<string, string> = {
     html: 'text/html; charset=utf-8',
@@ -81,6 +83,14 @@ function devVault(): Plugin {
           }
           res.setHeader('Content-Type', MIME[extname(target)] ?? 'application/octet-stream')
           res.setHeader('Cache-Control', 'no-store')
+          // Como o protocolo do app: as telas do visor ganham o script de revisao.
+          const screen = extname(target) === 'html' && /\/blends\/v\d+\//.test(target) && !/[?&]thumb\b/.test(req.url ?? '')
+          if (screen) {
+            const html = Buffer.from(data).toString('utf8')
+            const at = html.search(/<head[^>]*>/i)
+            const end = at < 0 ? 0 : at + html.slice(at).indexOf('>') + 1
+            return res.end(html.slice(0, end) + `<script>${REVISAO}</script>` + html.slice(end))
+          }
           res.end(Buffer.from(data))
         } catch {
           res.statusCode = 404
@@ -105,6 +115,12 @@ function devVault(): Plugin {
             await fs.writeBytes(url.searchParams.get('path') ?? '', new Uint8Array(body))
           } else if (op === 'readBytes') {
             res.end(Buffer.from(await fs.readBytes(url.searchParams.get('path') ?? '')))
+            return
+          } else if (op === 'httpGet') {
+            const got = await nodeGet(url.searchParams.get('url') ?? '')
+            res.setHeader('x-url', encodeURIComponent(got.url))
+            res.setHeader('x-type', got.type)
+            res.end(Buffer.from(got.data))
             return
           } else if (op in fs) {
             const args = JSON.parse(body.toString() || '[]') as unknown[]

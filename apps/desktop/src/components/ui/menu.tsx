@@ -1,5 +1,6 @@
 import { ContextMenu as CM } from '@base-ui/react/context-menu'
 import { Menu as M } from '@base-ui/react/menu'
+import { ChevronRight } from 'lucide-react'
 import type { ReactElement, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
@@ -64,6 +65,24 @@ export function MenuItem({
       {icon}
       {children}
     </M.Item>
+  )
+}
+
+/** Item que abre outro menu ao lado; vale dentro de `Menu` e de `ContextMenu`. */
+export function MenuSub({ icon, label, children }: { icon?: ReactNode; label: ReactNode; children: ReactNode }) {
+  return (
+    <M.SubmenuRoot>
+      <M.SubmenuTrigger className={cn(item, 'data-[popup-open]:bg-hover data-[popup-open]:text-fg')}>
+        {icon}
+        {label}
+        <ChevronRight className="ml-auto" />
+      </M.SubmenuTrigger>
+      <M.Portal>
+        <M.Positioner sideOffset={2} alignOffset={-4} className="z-[60] outline-none">
+          <M.Popup className={cn(popup, 'max-h-80 overflow-y-auto')}>{children}</M.Popup>
+        </M.Positioner>
+      </M.Portal>
+    </M.SubmenuRoot>
   )
 }
 

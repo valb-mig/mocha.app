@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { backend } from '@/lib/backend'
 import { cn } from '@/lib/cn'
 import { devices, type Device } from '@/lib/device'
@@ -64,6 +64,7 @@ export function FramePreview({
   device = 'desktop',
   title,
   className,
+  onFrame,
 }: {
   path: string
   tick?: number
@@ -71,6 +72,8 @@ export function FramePreview({
   device?: Device
   title?: string
   className?: string
+  /** O iframe da tela, para quem desenha por cima (revisao). */
+  onFrame?: (frame: HTMLIFrameElement | null) => void
 }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const visible = useVisible(ref)
@@ -78,6 +81,14 @@ export function FramePreview({
   const [hover, setHover] = useState(false)
   const frame = useRef<HTMLIFrameElement>(null)
   const post = () => frame.current?.contentWindow?.postMessage({ mocha: hover ? 'play' : 'pause' }, '*')
+  // Estavel: quem desenha por cima recebe o iframe so quando ele troca.
+  const attach = useCallback(
+    (el: HTMLIFrameElement | null) => {
+      frame.current = el
+      onFrame?.(el)
+    },
+    [onFrame],
+  )
   const src = `${backend.frameUrl(path)}?t=${tick}${mode === 'thumb' ? '&thumb' : ''}`
 
   useEffect(() => setLoaded(false), [path])
@@ -98,7 +109,7 @@ export function FramePreview({
       {(mode === 'thumb' ? visible : true) && size.w > 0 && (
         <iframe
           key={path}
-          ref={frame}
+          ref={attach}
           src={src}
           title={title ?? path}
           sandbox={backend.frameSandbox}

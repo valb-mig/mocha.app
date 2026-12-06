@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { Entry, VaultFs } from '@mocha/core'
+import type { Entry, HttpGet, VaultFs } from '@mocha/core'
 
 /**
  * Tudo que o app precisa do lado de fora da webview. No Tauri vai por comando;
@@ -20,6 +20,10 @@ export interface Backend {
   frameSandbox: string
   onChange(cb: (paths: string[]) => void): () => void
   reveal(rel: string): Promise<void>
+  /** Abre o link no navegador do sistema. */
+  openUrl(url: string): Promise<void>
+  /** GET para fora do vault (referencias da web): a webview esbarraria no CORS. */
+  http: HttpGet
   mcpEntry(): Promise<string | null>
 }
 
@@ -79,6 +83,17 @@ function tauriBackend(): Backend {
       const { revealItemInDir } = await import('@tauri-apps/plugin-opener')
       await revealItemInDir(rel ? `${vaultRoot}/${rel}` : vaultRoot)
     },
+    async openUrl(url) {
+      const { openUrl } = await import('@tauri-apps/plugin-opener')
+      await openUrl(url)
+    },
+    // O comando devolve [u32 LE: tamanho do cabecalho][cabecalho JSON][corpo].
+    async http(url) {
+      const bytes = new Uint8Array(await invoke<ArrayBuffer>('http_get', { url }))
+      const size = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true)
+      const head = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + size))) as { url: string; type: string }
+      return { ...head, data: bytes.subarray(4 + size) }
+    },
     mcpEntry: () => invoke<string | null>('mcp_entry'),
   }
 }
@@ -135,6 +150,19 @@ function webBackend(): Backend {
       return () => source.close()
     },
     reveal: async () => {},
+    openUrl: async (url) => void window.open(url, '_blank', 'noopener'),
+    async http(url) {
+      const res = await fetch(`/__mocha/api?op=httpGet&url=${encodeURIComponent(url)}`, {
+        method: 'POST',
+        headers: { 'x-mocha-dev': '1' },
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
+      return {
+        url: decodeURIComponent(res.headers.get('x-url') ?? url),
+        type: res.headers.get('x-type') ?? '',
+        data: new Uint8Array(await res.arrayBuffer()),
+      }
+    },
     mcpEntry: async () => null,
   }
 }

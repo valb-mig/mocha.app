@@ -7,16 +7,26 @@ export type Route = { name: 'ideas' } | { name: 'idea'; slug: string }
 export interface OpenBlend {
   version?: number
   screen?: string
+  /** Arquivo em `componentes/`. */
+  component?: string
+  /** Comentario de revisao em foco. */
+  comment?: string
   tab: BlendTab
 }
 
-export type BlendTab = 'screens' | 'palette' | 'fonts' | 'tokens' | 'assets' | 'notes'
+export type BlendTab = 'screens' | 'components' | 'palette' | 'fonts' | 'tokens' | 'assets' | 'notes'
 
 interface IdeaUi {
   topic?: string
+  /** Quadro de referencias no lugar do topico. */
+  references?: boolean
+  /** Pasta aberta no quadro; vazia e a raiz. */
+  referencesFolder?: string
   blend?: OpenBlend
   expanded?: boolean
   device?: Device
+  /** Modo de revisao no visor: marcar areas e comentar. */
+  review?: boolean
 }
 
 interface Nav {

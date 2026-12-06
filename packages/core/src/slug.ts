@@ -21,7 +21,7 @@ export function safeFileName(text: string): string {
     .replace(/[/\\:*?"<>|\u0000-\u001f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^\.+/, '')
+    .replace(/^[. ]+/, '')
     .replace(/[. ]+$/, '')
     .slice(0, 120)
   return name || 'Sem título'

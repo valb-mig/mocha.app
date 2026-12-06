@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "mocha",
+  "version": "0.1.0",
+  "description": "Envia imagens e páginas para o quadro de referências de uma ideia no mocha.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxyll1FoO9qd2MrO25IglYW+7dUTNxXnym2WOC5M2GHd5h/PkWaZ4B6DxOpwqwKEMK+Wwsadt3gTirgFtV5ufB/0+TojX9RTNvFHYJ9+cjJZdnCh8a4nrguilBHhVRMpxcknMfZovI1Pz8g/0flHmEtTwkJKpRQY8SNzFur8OQoI2ZydpwN1VKzgBrdQ1SqlVBlLmUPdDAKEiNq6hgvg+T89TOZz1OHyWr6aeedJ5RACJcDROm7Bo79/VvOKG7MzAp+RPXy75avVda0FO6Q9VQkVKDaIfO8gxKs3RTbaX9thig2sWmgWlHkSqRDRGefrUP+o2DUVpYDbfPraMI8bBoQIDAQAB",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": {
+    "default_title": "Enviar ao mocha",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png" }
+  },
+  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
+  "permissions": ["nativeMessaging", "contextMenus", "activeTab", "scripting", "storage"],
+  "browser_specific_settings": { "gecko": { "id": "extension@mocha.app", "strict_min_version": "128.0" } }
+}

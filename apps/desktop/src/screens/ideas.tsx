@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, FolderOpen, Layers, MoreHorizontal, Pencil, Plus, Search, Trash2, Plug } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
-import { normalize, type IdeaSummary } from '@mocha/core'
+import { normalize, type IdeaKind, type IdeaSummary } from '@mocha/core'
 import { Confirm } from '@/components/confirm'
 import { Dropzone } from '@/components/dropzone'
-import { FramePreview } from '@/components/frame-preview'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -19,7 +17,7 @@ import { cn } from '@/lib/cn'
 import { upload } from '@/lib/files'
 import { useNav } from '@/lib/nav'
 import { timeAgo } from '@/lib/time'
-import { keys, queryClient, useBlendTick, useIdeas, vault } from '@/lib/vault'
+import { keys, queryClient, useIdeas, vault } from '@/lib/vault'
 import { McpDialog } from './mcp-dialog'
 
 export function IdeasScreen() {
@@ -125,11 +123,9 @@ export function IdeasScreen() {
           <div className="pt-24 text-center text-muted">Nada com “{query}”</div>
         ) : (
           <Grid>
-            <AnimatePresence initial={true}>
-              {filtered?.map((idea, i) => (
-                <IdeaCard key={idea.slug} idea={idea} index={i} onOpen={() => openIdea(idea.slug)} />
-              ))}
-            </AnimatePresence>
+            {filtered?.map((idea) => (
+              <IdeaCard key={idea.slug} idea={idea} onOpen={() => openIdea(idea.slug)} />
+            ))}
           </Grid>
         )}
       </main>
@@ -144,7 +140,7 @@ const Grid = ({ children }: { children: React.ReactNode }) => (
   <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-5">{children}</div>
 )
 
-function IdeaCard({ idea, index, onOpen }: { idea: IdeaSummary; index: number; onOpen: () => void }) {
+function IdeaCard({ idea, onOpen }: { idea: IdeaSummary; onOpen: () => void }) {
   const [renaming, setRenaming] = useState(false)
   const [trashing, setTrashing] = useState(false)
   const latest = idea.versions[0]
@@ -167,16 +163,12 @@ function IdeaCard({ idea, index, onOpen }: { idea: IdeaSummary; index: number; o
   return (
     <>
       <ContextMenu menu={menu}>
-        <motion.button
-          layout="position"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0, transition: { delay: Math.min(index, 12) * 0.035, duration: 0.35, ease: [0.22, 1, 0.36, 1] } }}
-          exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.15 } }}
+        <button
           onClick={onOpen}
-          className="group relative overflow-hidden rounded-xl border border-line bg-panel text-left transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-line-strong"
+          className="group relative overflow-hidden rounded-xl border border-line bg-panel text-left transition-colors hover:border-line-strong"
         >
           <div className="relative border-b border-line">
-            {idea.cover ? <Cover slug={idea.slug} version={idea.cover.version} path={idea.cover.path} /> : <Placeholder name={idea.name} />}
+            <Cover key={idea.cover ? coverUrl(idea.cover) : 'sem-capa'} idea={idea} />
           </div>
           <div className="p-4">
             <div className="truncate font-serif text-[17px] font-medium tracking-[-0.01em] text-fg">{idea.name}</div>
@@ -191,10 +183,11 @@ function IdeaCard({ idea, index, onOpen }: { idea: IdeaSummary; index: number; o
                   <span className="font-mono">v{latest}</span>
                 </span>
               )}
+              {idea.kind === 'piece' && <span className="rounded-[5px] bg-raised px-1.5 text-[11px] leading-5 text-soft">peça</span>}
               <span className="ml-auto text-faint">{timeAgo(idea.updatedAt)}</span>
             </div>
           </div>
-        </motion.button>
+        </button>
       </ContextMenu>
       <RenameDialog
         open={renaming}
@@ -222,9 +215,33 @@ function IdeaCard({ idea, index, onOpen }: { idea: IdeaSummary; index: number; o
   )
 }
 
-function Cover({ slug, version, path }: { slug: string; version: number; path: string }) {
-  const tick = useBlendTick(slug, version)
-  return <FramePreview path={path} tick={tick} mode="thumb" />
+/** A data da versao entra na URL: blend mudou, sai um print novo. */
+const coverUrl = (cover: NonNullable<IdeaSummary['cover']>) =>
+  `${backend.fileUrl(cover.path)}?capa&v=${Math.round(cover.updatedAt)}`
+
+/**
+ * Print da primeira tela do blend mais novo, tirado pelo lado nativo (`?capa`)
+ * e guardado em JPEG pequeno: a lista nao roda HTML nem animacao de nenhum
+ * blend. Sem blend, ou sem print (fora do Linux, ou a tela nao abriu), o
+ * monograma.
+ */
+function Cover({ idea }: { idea: IdeaSummary }) {
+  const [state, setState] = useState<'loading' | 'ok' | 'failed'>('loading')
+  if (!idea.cover || state === 'failed') return <Placeholder name={idea.name} />
+  return (
+    <div className="relative aspect-[16/10] bg-raised">
+      <img
+        src={coverUrl(idea.cover)}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onLoad={() => setState('ok')}
+        onError={() => setState('failed')}
+        className={cn('absolute inset-0 size-full object-cover object-top', state !== 'ok' && 'invisible')}
+      />
+    </div>
+  )
 }
 
 /** Sem blend ainda: monograma sobre listras, para cada ideia ter cara propria. */
@@ -252,11 +269,7 @@ function Placeholder({ name }: { name: string }) {
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="flex flex-col items-center pt-[14vh] text-center"
-    >
+    <div className="flex flex-col items-center pt-[14vh] text-center">
       <div className="relative mb-8 h-32 w-44">
         {[0, 1, 2].map((i) => (
           <div
@@ -275,9 +288,14 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
       <Button variant="primary" size="lg" className="mt-6" onClick={onCreate}>
         <Plus /> Nova ideia
       </Button>
-    </motion.div>
+    </div>
   )
 }
+
+const KINDS: { id: IdeaKind; label: string; hint: string }[] = [
+  { id: 'app', label: 'Aplicação', hint: 'Telas em desktop, tablet e celular' },
+  { id: 'piece', label: 'Peça única', hint: 'Logo, ícone, cartaz: uma peça em pranchas' },
+]
 
 function CreateIdeaDialog({
   open,
@@ -289,11 +307,13 @@ function CreateIdeaDialog({
   onCreated: (slug: string) => void
 }) {
   const [name, setName] = useState('')
+  const [kind, setKind] = useState<IdeaKind>('app')
   const [images, setImages] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!open) return
     setName('')
+    setKind('app')
     setImages([])
   }, [open])
 
@@ -301,8 +321,8 @@ function CreateIdeaDialog({
     if (!name.trim() || busy) return
     setBusy(true)
     try {
-      const idea = await vault.createIdea(name)
-      await vault.addInspiration(idea.slug, await Promise.all(images.map(upload)))
+      const idea = await vault.createIdea(name, kind)
+      await vault.addReferences(idea.slug, await Promise.all(images.map(upload)))
       await queryClient.invalidateQueries({ queryKey: keys.ideas })
       onOpenChange(false)
       onCreated(idea.slug)
@@ -320,6 +340,24 @@ function CreateIdeaDialog({
         }}
       >
         <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome" />
+        <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo">
+          {KINDS.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              role="radio"
+              aria-checked={kind === k.id}
+              onClick={() => setKind(k.id)}
+              className={cn(
+                'rounded-lg border px-3 py-2.5 text-left transition-colors',
+                kind === k.id ? 'border-accent/70 bg-accent-wash' : 'border-line hover:border-line-strong',
+              )}
+            >
+              <span className={cn('block text-[13px]', kind === k.id ? 'text-fg' : 'text-soft')}>{k.label}</span>
+              <span className="mt-0.5 block text-[12px] leading-snug text-faint">{k.hint}</span>
+            </button>
+          ))}
+        </div>
         {open && <Dropzone files={images} onChange={setImages} />}
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>

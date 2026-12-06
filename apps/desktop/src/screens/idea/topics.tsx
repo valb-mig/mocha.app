@@ -1,28 +1,80 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Folder, Images, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Reorder } from 'motion/react'
 import { toast } from 'sonner'
-import type { Topic } from '@mocha/core'
+import type { ReferenceFolder, Topic } from '@mocha/core'
 import { Confirm } from '@/components/confirm'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, MenuItem, MenuSeparator } from '@/components/ui/menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/cn'
-import { keys, queryClient, useTopics, vault } from '@/lib/vault'
+import { keys, queryClient, useReferenceFolders, useReferences, useTopics, vault } from '@/lib/vault'
+import { useReferenceDrop } from './references'
+
+const item = 'group relative flex h-8 w-full items-center rounded-md px-2.5 text-left text-[13px] transition-colors'
+const itemState = (active: boolean) => (active ? 'bg-hover text-fg' : 'text-muted hover:bg-raised hover:text-soft')
+const Marker = () => <span className="absolute top-2 bottom-2 left-0 w-[2px] rounded-full bg-accent" />
+
+/** Abre a raiz do quadro; soltar uma imagem aqui tira ela da pasta. */
+function ReferencesItem({ slug, active, count, onClick }: { slug: string; active: boolean; count?: number; onClick: () => void }) {
+  const [over, drop] = useReferenceDrop(slug, '')
+  return (
+    <button onClick={onClick} {...drop} className={cn(item, itemState(active), over && 'bg-accent-wash text-accent-strong')}>
+      {active && <Marker />}
+      <Images className={cn('mr-2 size-3.5 shrink-0', active ? 'text-accent-strong' : 'text-faint')} />
+      <span className="truncate">Referências</span>
+      {!!count && <span className="ml-auto pl-2 font-mono text-[11px] text-faint">{count}</span>}
+    </button>
+  )
+}
+
+/** Uma pasta do quadro, abaixo de Referencias; aceita imagens arrastadas do quadro. */
+function FolderItem({
+  slug,
+  folder,
+  active,
+  onClick,
+}: {
+  slug: string
+  folder: ReferenceFolder
+  active: boolean
+  onClick: () => void
+}) {
+  const [over, drop] = useReferenceDrop(slug, folder.name)
+  return (
+    <button
+      onClick={onClick}
+      {...drop}
+      className={cn(item, 'pl-7', itemState(active), over && 'bg-accent-wash text-accent-strong')}
+    >
+      {active && <Marker />}
+      <Folder className={cn('mr-2 size-3.5 shrink-0', active || over ? 'text-accent-strong' : 'text-faint')} />
+      <span className="truncate">{folder.name}</span>
+      {!!folder.count && <span className="ml-auto pl-2 font-mono text-[11px] text-faint">{folder.count}</span>}
+    </button>
+  )
+}
 
 export function TopicsSidebar({
   slug,
   selected,
+  references,
   onSelect,
   onCreated,
+  onReferences,
 }: {
   slug: string
   selected?: string
+  /** Pasta do quadro de referencias aberta no lugar de um topico (`''`: a raiz); sem quadro, `undefined`. */
+  references: string | undefined
   onSelect: (title: string) => void
   onCreated: (title: string) => void
+  onReferences: (folder: string) => void
 }) {
   const { data: topics, isPending } = useTopics(slug)
+  const { data: refs } = useReferences(slug)
+  const { data: folders } = useReferenceFolders(slug)
   const [order, setOrder] = useState<string[]>([])
   const [renaming, setRenaming] = useState<string | null>(null)
   const [trashing, setTrashing] = useState<Topic | null>(null)
@@ -61,6 +113,11 @@ export function TopicsSidebar({
         </Tip>
       </div>
       <div className="flex-1 overflow-y-auto px-2 pb-4">
+        <ReferencesItem slug={slug} active={references === ''} count={refs?.length} onClick={() => onReferences('')} />
+        {folders?.map((f) => (
+          <FolderItem key={f.name} slug={slug} folder={f} active={references === f.name} onClick={() => onReferences(f.name)} />
+        ))}
+        <div className="mx-2.5 my-2 h-px bg-line" />
         {isPending ? (
           <div className="space-y-2 px-2 pt-1">
             {[70, 55, 80].map((w) => (
@@ -110,12 +167,9 @@ export function TopicsSidebar({
                     <button
                       onClick={() => onSelect(title)}
                       onDoubleClick={() => setRenaming(title)}
-                      className={cn(
-                        'group relative flex h-8 w-full items-center rounded-md px-2.5 text-left text-[13px] transition-colors',
-                        selected === title ? 'bg-hover text-fg' : 'text-muted hover:bg-raised hover:text-soft',
-                      )}
+                      className={cn(item, itemState(selected === title))}
                     >
-                      {selected === title && <span className="absolute top-2 bottom-2 left-0 w-[2px] rounded-full bg-accent" />}
+                      {selected === title && <Marker />}
                       <span className="truncate">{title}</span>
                     </button>
                   </ContextMenu>

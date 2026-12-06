@@ -94,6 +94,17 @@
   }
 }
 
+/*
+ * Rolagem sem barra. No WebKitGTK a barra e sobreposta: numa fileira baixa ela
+ * cobre o texto. Quem usa da outro sinal de que ha mais (borda esmaecida).
+ */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Fundo quadriculado para assets transparentes. */
 .checker {
   background-color: #1e1915;

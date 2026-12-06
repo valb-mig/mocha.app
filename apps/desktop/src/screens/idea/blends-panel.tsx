@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, Copy, FolderOpen, Monitor, MoreHorizontal, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, FolderOpen, MessageSquare, Monitor, MoreHorizontal, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
 import type { BlendVersion } from '@mocha/core'
@@ -11,9 +11,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tip } from '@/components/ui/tooltip'
 import { backend } from '@/lib/backend'
 import { cn } from '@/lib/cn'
-import type { OpenBlend } from '@/lib/nav'
+import { useNav, type OpenBlend } from '@/lib/nav'
 import { timeAgo } from '@/lib/time'
-import { keys, queryClient, useBlendTick, useBlends, vault } from '@/lib/vault'
+import { keys, queryClient, useBlendTick, useBlends, useComments, vault } from '@/lib/vault'
 
 export async function createVersion(slug: string, from?: number | 'empty'): Promise<BlendVersion> {
   const blend = await vault.createBlend(slug, { from })
@@ -97,6 +97,7 @@ function VersionSection({
   const [open, setOpen] = useState(latest)
   const [trashing, setTrashing] = useState(false)
   const tick = useBlendTick(slug, blend.version)
+  const comments = useComments(slug, blend.version).data?.filter((c) => !c.resolvedAt).length ?? 0
 
   return (
     <section className="border-b border-line">
@@ -119,7 +120,21 @@ function VersionSection({
           {blend.basedOn ? `de v${blend.basedOn} · ` : ''}
           {timeAgo(blend.createdAt)}
         </span>
-        <span className="ml-auto flex items-center gap-1 text-[12px] text-faint">
+        {comments > 0 && (
+          <Tip label="Comentários abertos">
+            <button
+              onClick={() => {
+                useNav.getState().patchUi(slug, { review: true, expanded: true })
+                onOpen({ version: latest ? undefined : blend.version, tab: 'screens' })
+              }}
+              className="ml-auto flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] text-accent-strong transition-colors hover:bg-hover"
+            >
+              <MessageSquare className="size-3.5" />
+              {comments}
+            </button>
+          </Tip>
+        )}
+        <span className={cn('flex items-center gap-1 text-[12px] text-faint', !comments && 'ml-auto')}>
           <Monitor className="size-3.5" />
           {blend.screens.length}
         </span>

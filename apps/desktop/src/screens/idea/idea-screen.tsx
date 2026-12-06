@@ -11,11 +11,15 @@ import { keys, queryClient, useIdea, useTopics, vault } from '@/lib/vault'
 import { RenameDialog } from '../ideas'
 import { BlendViewer } from './blend-viewer'
 import { BlendsPanel } from './blends-panel'
+import { ReferencesPane } from './references'
 import { TopicPane } from './topic-pane'
 import { TopicsSidebar } from './topics'
 
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && !!el.closest('input, textarea, [contenteditable], .cm-editor')
+
+/** Esc num dialogo fecha so o dialogo. */
+const inDialog = (el: EventTarget | null) => el instanceof HTMLElement && !!el.closest('[role="dialog"]')
 
 export function IdeaScreen({ slug }: { slug: string }) {
   const { data: idea, error } = useIdea(slug)
@@ -40,7 +44,7 @@ export function IdeaScreen({ slug }: { slug: string }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || isTyping(e.target)) return
+      if (e.key !== 'Escape' || isTyping(e.target) || inDialog(e.target)) return
       const current = useNav.getState().ui[slug]
       if (current?.expanded) patch({ expanded: false })
       else if (current?.blend) patch({ blend: undefined })
@@ -56,7 +60,7 @@ export function IdeaScreen({ slug }: { slug: string }) {
   const createTopic = async () => {
     const t = await vault.createTopic(slug)
     await queryClient.invalidateQueries({ queryKey: keys.idea(slug) })
-    patch({ topic: t.title })
+    patch({ topic: t.title, references: false })
   }
 
   return (
@@ -98,15 +102,25 @@ export function IdeaScreen({ slug }: { slug: string }) {
             <div className="h-full bg-panel">
               <TopicsSidebar
                 slug={slug}
-                selected={selected}
-                onSelect={(topic) => patch({ topic })}
-                onCreated={(topic) => patch({ topic })}
+                selected={ui.references ? undefined : selected}
+                references={ui.references ? (ui.referencesFolder ?? '') : undefined}
+                onSelect={(topic) => patch({ topic, references: false })}
+                onCreated={(topic) => patch({ topic, references: false })}
+                onReferences={(folder) => patch({ references: true, referencesFolder: folder })}
               />
             </div>
           </Panel>
           <Separator />
           <Panel id="editor" minSize={340}>
-            <TopicPane slug={slug} title={selected} onRenamed={(topic) => patch({ topic })} onCreate={createTopic} />
+            {ui.references ? (
+              <ReferencesPane
+                slug={slug}
+                folder={ui.referencesFolder ?? ''}
+                onFolder={(folder) => patch({ referencesFolder: folder })}
+              />
+            ) : (
+              <TopicPane slug={slug} title={selected} onRenamed={(topic) => patch({ topic })} onCreate={createTopic} />
+            )}
           </Panel>
           <Separator />
           <Panel id="blends" defaultSize="40%" minSize={300} panelRef={blendsPanel}>

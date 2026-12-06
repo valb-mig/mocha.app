@@ -1,7 +1,2 @@
-export type Device = 'desktop' | 'tablet' | 'mobile'
-
-export const devices: Record<Device, { width: number; height: number }> = {
-  desktop: { width: 1440, height: 900 },
-  tablet: { width: 834, height: 1194 },
-  mobile: { width: 390, height: 844 },
-}
+// As medidas moram no core: o MCP diz ao agente a largura de cada dispositivo.
+export { DEVICES as devices, type Device } from '@mocha/core'

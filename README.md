@@ -37,6 +37,8 @@ Organizador de design de aplicações web, por ideia, para quem desenha com agen
 
 ## Instalar
 
+Cada versão tem `.deb`, `.rpm` e AppImage na página de [Releases](https://github.com/valb-mig/mocha.app/releases), com o servidor MCP dentro, e a extensão do navegador em `.zip` e `.xpi`. Do código:
+
 ```bash
 deploy/install.sh
 ```
@@ -57,6 +59,8 @@ pnpm build        # binário release, sem pacote
 ```
 
 `pnpm dev:web` usa o mesmo vault do app (`MOCHA_VAULT` troca a pasta).
+
+Para soltar uma versão, suba o `version` do `apps/desktop/src-tauri/tauri.conf.json` (é o que vai nos pacotes), commite e empurre uma tag igual: `git tag v0.2.0 && git push origin v0.2.0`. O workflow `release.yml` confere a versão, roda os testes, empacota e publica a release com as notas tiradas dos commits desde a tag anterior. Tag com sufixo (`v0.2.0-beta.1`) sai como pre-release.
 
 ## Docs
 

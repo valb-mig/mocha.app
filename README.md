@@ -12,9 +12,11 @@ Organizador de design de aplicações web, por ideia, para quem desenha com agen
 
 ![Uma ideia aberta no mocha: tópicos do briefing à esquerda, o texto com o esboço no meio e as versões do blend à direita](docs/images/ideia.png)
 
-- **Ideia**: um projeto. Tem um briefing e os blends.
-- **Briefing**: tópicos em markdown, estilo Obsidian, com imagens de referência coladas direto no editor. As imagens soltas ao criar a ideia vão para o tópico **Inspiração**.
-- **Blend**: o design feito a partir do briefing, em HTML puro, versionado (`v1`, `v2`…). Cada versão tem telas, paleta, fontes, tokens, assets e notas, e cada tela abre em desktop, tablet ou celular.
+- **Ideia**: um projeto. Tem referências, um briefing e os blends. É uma aplicação (telas) ou uma peça única (logo, ícone, cartaz, apresentada em pranchas).
+- **Referências**: um quadro de imagens no estilo Pinterest, com nota e link de origem em cada uma, separado em pastas por contexto (que no disco são pastas de verdade, e o agente pode olhar uma só). Solte ou cole imagens e links (um pin vem no tamanho original), ou mande do navegador pela [extensão](docs/extension.md); as imagens soltas ao criar a ideia também vão para lá.
+- **Briefing**: tópicos em markdown, estilo Obsidian, com imagens coladas direto no editor.
+- **Blend**: o design feito a partir do briefing, em HTML puro, versionado (`v1`, `v2`…), em três camadas: tokens, componentes (botão, campo, caixa, alerta, modal…) e telas que só arrumam os componentes. Cada versão tem também assets e notas, e cada tela abre em desktop, tablet ou celular.
+- **Revisão**: marque uma área da tela e escreva o que corrigir. O comentário guarda a área e o que está sob ela, e o agente lê pelo MCP, corrige e responde.
 - **MCP**: agentes leem o briefing, criam e editam blends e aplicam o design em outros projetos.
 
 ## Telas
@@ -39,7 +41,7 @@ Organizador de design de aplicações web, por ideia, para quem desenha com agen
 deploy/install.sh
 ```
 
-Compila a versão release e instala em `~/.local`: o binário em `bin/mocha`, o servidor MCP em `lib/mocha/mcp/`, o ícone e o `mocha.desktop`, para o mocha aparecer no lançador e poder ser fixado no dock. Rode de novo para atualizar.
+Compila a versão release e instala em `~/.local`: o binário em `bin/mocha`, o servidor MCP em `lib/mocha/mcp/`, o ícone e o `mocha.desktop`, para o mocha aparecer no lançador e poder ser fixado no dock. Também compila a extensão do navegador e registra a ponte dela; para carregar a extensão, veja [Extensão do navegador](docs/extension.md). Rode de novo para atualizar.
 
 Para ligar um agente, o menu `⋯` → **Conectar agente** mostra o comando com o caminho da instalação.
 
@@ -60,6 +62,7 @@ pnpm build        # binário release, sem pacote
 
 - [O vault](docs/vault.md): pastas, arquivos e telas
 - [MCP](docs/mcp.md): conexão e ferramentas
+- [Extensão do navegador](docs/extension.md): mandar imagens do Pinterest e de outros sites para o quadro
 - [Arquitetura](docs/architecture.md): lado nativo, isolamento dos blends e atualização ao vivo
 
 ## Licença

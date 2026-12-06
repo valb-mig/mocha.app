@@ -18,13 +18,21 @@ O vault que o MCP usa: `MOCHA_VAULT` > pasta escolhida no app > `~/Mocha`.
 | `buscar_ideia` | acha a ideia pelo nome, título de tópico ou texto do briefing |
 | `listar_ideias` | todas, da mais recente para a mais antiga |
 | `ler_ideia` | briefing completo, referências visuais, versões e caminhos |
-| `criar_ideia` | ideia nova |
+| `criar_ideia` | ideia nova, aplicação ou peça única (logo, ícone, cartaz) |
 | `escrever_topico` | cria ou substitui um tópico do briefing |
-| `ler_blend` | telas (HTML), tokens, notas e arquivos de uma versão |
-| `criar_blend` | próxima versão, copiando a mais nova (ou do zero) |
-| `escrever_arquivo_blend` | tela, svg, css ou notas dentro de uma versão |
+| `adicionar_referencia` | junta ao quadro uma imagem da web, por link da imagem ou da página, numa pasta se quiser |
+| `ler_referencias` | as pastas do quadro com quantas imagens cada uma tem, ou as imagens de uma pasta só |
+| `mover_referencia` | leva uma imagem, com nota e link, para outra pasta (criada se faltar) |
+| `ler_blend` | telas e componentes (HTML), tokens, notas, arquivos e avisos de uma versão |
+| `criar_blend` | próxima versão, copiando a mais nova (ou do zero, com o kit de componentes) |
+| `escrever_arquivo_blend` | tela, componente, svg ou notas dentro de uma versão; devolve os avisos de coerência do arquivo |
+| `verificar_blend` | regenera o `componentes.css` e lista os componentes e o que foge de "tela arruma, componente pinta" |
 | `definir_tokens` | paleta, fontes, raios, espaços e sombras; regenera o `tokens.css` |
+| `ler_comentarios` | comentários de revisão de uma versão: tela, dispositivo, área e o que há sob ela |
+| `resolver_comentario` | marca um comentário como resolvido, com uma resposta curta do que mudou |
 
 O parâmetro `ideia` aceita slug, nome ou um pedaço do nome: dá para mencionar a ideia no chat e o agente acha.
 
-`ler_ideia` lista o caminho de cada imagem de `briefing/assets/` e pede ao agente que abra todas antes de desenhar. As regras de como montar um blend vão nas instruções do servidor, em `packages/mcp/src/index.ts`.
+`ler_ideia` lista o caminho de cada imagem do quadro de referências (com nota e link), agrupado por pasta, e de `briefing/assets/`. Sem pastas, o agente abre todas antes de desenhar; com pastas, cada uma é um contexto, e ele olha as que tocam no que vai desenhar. Se você apontar uma pasta ("usa as referências de Checkout"), ele usa só ela, pelo `ler_referencias`. O nome da pasta aceita variação de caixa e acento. Com `adicionar_referencia`, o agente que pesquisa referências na web as deixa no quadro: de uma página vem a imagem de prévia (`og:image`), e um pin do Pinterest vem no tamanho original. As regras de como montar um blend vão nas instruções do servidor, em `packages/mcp/src/index.ts`.
+
+Os comentários de revisão (`docs/vault.md`) são o jeito de mandar correção para o agente apontando o lugar: `ler_ideia` e `ler_blend` dizem quantos estão abertos, `ler_comentarios` devolve cada um com a tela, a largura do dispositivo, a área em px e o seletor e os elementos sob ela. As instruções pedem que o agente leia os abertos antes de mexer no blend e responda cada um com `resolver_comentario` na versão comentada, dizendo o que mudou (e em qual versão, quando a correção vira versão nova, que não leva os comentários); a resposta aparece na lista do visor.

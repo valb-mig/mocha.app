@@ -15,11 +15,16 @@ Tudo que o mocha guarda é arquivo comum numa pasta, `~/Mocha` por padrão. O me
       assets/                  imagens coladas ou soltas no editor
     blends/
       v1/
-        tokens.json            colors, fonts, radii, spacing, shadows
-        tokens.css             gerado do tokens.json (var(--color-*), var(--font-*)…)
+        tokens.json            colors, fonts, radii, spacing, shadows e icons (a biblioteca)
+        tokens.css             gerado do tokens.json e de icones/ (var(--color-*), var(--icon-*)…)
+        icones/
+          estrela.svg          um ícone por arquivo, baixado da biblioteca escolhida
         componentes/
           botao.html           um componente por arquivo: CSS e uma seção por variante
         componentes.css        gerado dos componentes
+        partes/
+          status.html          markup que se repete entre telas, com {{parâmetros}} e <slot>
+        partes.js              gerado das partes; monta cada <mocha-parte> na tela
         index.html             uma tela por .html; o <title> vira o nome da tela
         notas.md               o que mudou nesta versão
         blend.json             data e versão de origem
@@ -82,9 +87,38 @@ O verificador aponta, no visor (ao lado do seletor de dispositivo) e nas respost
 - cor solta (`#hex`, `rgb()`, `oklch()`…) numa tela ou num componente, em vez de `var(--color-*)`;
 - classe que nem um componente nem o layout da própria tela define;
 - `<button>`, `<input>`, `<select>`, `<textarea>` ou `<dialog>` sem classe de componente;
-- tela que não linka `componentes.css`, componente sem CSS ou sem variante, base sem `color-scheme`.
+- tela que não linka `componentes.css`, componente sem CSS ou sem variante, base sem `color-scheme`;
+- `<mocha-parte>` de uma parte que não existe, tela que usa parte sem carregar `partes.js`, `<style>` numa parte;
+- `var(--icon-*)` de um ícone que não está em `icones/`.
 
 É aviso, não bloqueio. Versão sem `componentes/` é do jeito antigo e não recebe avisos.
+
+## Partes
+
+Componente pinta uma peça; parte junta peças que se repetem entre telas, como o mapa, a barra de status ou o cabeçalho com a marca. Cada parte é um `partes/<nome>.html` montado como um componente (`<title>`, `<meta name="description">`, links para `../tokens.css` e `../componentes.css`, `<script src="../partes.js">`), com o trecho no `<body>` e sem `<style>`: o visual e o arranjo interno moram nos componentes.
+
+A tela carrega `partes.js` e põe a parte onde ela entra:
+
+```html
+<script src="partes.js"></script>
+...
+<mocha-parte nome="status" hora="07:19"><span class="icone icone--sino"></span></mocha-parte>
+```
+
+Cada atributo preenche o `{{hora}}` da parte, como texto, e o que vier dentro de `<mocha-parte>` entra no `<slot></slot>` dela. Uma parte pode usar outra. O `partes.js` é gerado a partir de `partes/` (com o conteúdo embutido, então a tela abre direto no navegador, sem servidor) e monta as partes quando a página carrega; cada elemento de cima da parte ganha `data-parte="<nome>"`. O topo de uma parte é HTML: um `<svg>` inteiro serve, um pedaço solto de SVG não. As partes aparecem na aba **Componentes**, depois dos componentes.
+
+## Ícones
+
+A biblioteca de ícones é escolha do projeto e fica em `icons` no `tokens.json`, como prefixo do [Iconify](https://icon-sets.iconify.design/) (`mdi`, `lucide`, `tabler`…). Quando o projeto que vai implementar o design já usa uma biblioteca, o blend usa a mesma: `MaterialCommunityIcons` do `@expo/vector-icons` é `mdi`, `lucide-react` é `lucide`. Na aba **Ícones** do visor dá para escolher a biblioteca e ver os ícones da versão.
+
+O agente procura com `buscar_icone` e guarda com `adicionar_icone`: o SVG vai para `icones/<nome>.svg`, com o nome do papel no design (`estrela`, `fechar`), e o `tokens.css` ganha `--icon-<nome>` como data URI. Um componente de ícone usa a variável como máscara e pinta com a própria cor:
+
+```css
+.icone { background: currentColor; mask: var(--g) center / contain no-repeat; }
+.icone--estrela { --g: var(--icon-estrela); }
+```
+
+Trocar de biblioteca não converte os ícones já guardados: o agente busca cada um de novo na biblioteca nova.
 
 ## Telas
 

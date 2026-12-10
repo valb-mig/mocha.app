@@ -40,3 +40,19 @@
 
 **Consequências.** Sem dependência nova e o MCP continua um arquivo só. Precisa de um Chrome ou Chromium na máquina (`MOCHA_CHROME` aponta outro). A tela é medida no Chromium e o app mostra no WebKitGTK: diferenças de motor podem aparecer em detalhes de fonte e de CSS novo.
 
+## ADR-006: Partes montadas por um `partes.js` gerado
+
+**Contexto.** Markup que se repete entre telas (mapa, barra de status, cabeçalho) era copiado em cada tela: mudar um pedaço era mexer em todas, e o agente só mantinha as cópias iguais gerando as telas por script.
+
+**Decisão.** Cada parte é um `partes/<nome>.html`, e o mocha gera um `partes.js` com o conteúdo delas embutido, que troca cada `<mocha-parte nome="...">` da tela pela parte quando a página carrega, com atributos como parâmetros e o conteúdo da tag num `<slot>`. Montar no protocolo `mocha://` e no MCP foi descartado: a tela deixaria de abrir sozinha num navegador e a lógica iria para o Rust.
+
+**Consequências.** A tela continua um HTML sem build que abre direto no navegador, mas depende de JavaScript para mostrar as partes, e o HTML lido por outro agente traz `<mocha-parte>` em vez do markup (ele lê as partes em `partes/`). O `partes.js` segue a regra dos gerados: o app e o MCP regeneram, ninguém edita.
+
+## ADR-007: Ícones de uma biblioteca escolhida, pelo Iconify, como variáveis do `tokens.css`
+
+**Contexto.** O design precisa usar os mesmos ícones do projeto que vai implementá-lo, e o agente não tinha de onde tirar ícones sem desenhar à mão ou depender de outra ferramenta.
+
+**Decisão.** A biblioteca fica em `icons` no `tokens.json`, como prefixo do Iconify, que reúne as bibliotecas usadas pelos projetos (Material Design Icons, Lucide, Tabler, Phosphor…) numa API só. `adicionar_icone` baixa o SVG para `icones/` e o `tokens.css` expõe cada um como `--icon-<nome>` em data URI, que funciona igual no iframe do app, no `file://` e no Chrome do MCP. Foram descartados um pacote de ícones embutido (de uma biblioteca só, e pesado) e `url()` para o arquivo (máscara CSS com `url()` de outro arquivo esbarra em CORS no `file://`).
+
+**Consequências.** Buscar e baixar precisam de internet; o blend guarda o SVG e depois funciona sem rede. Trocar de biblioteca não converte os ícones já guardados.
+

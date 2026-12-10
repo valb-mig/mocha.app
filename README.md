@@ -15,9 +15,9 @@ Organizador de design de aplicações web, por ideia, para quem desenha com agen
 - **Ideia**: um projeto. Tem referências, um briefing e os blends. É uma aplicação (telas) ou uma peça única (logo, ícone, cartaz, apresentada em pranchas).
 - **Referências**: um quadro de imagens no estilo Pinterest, com nota e link de origem em cada uma, separado em pastas por contexto (que no disco são pastas de verdade, e o agente pode olhar uma só). Solte ou cole imagens e links (um pin vem no tamanho original), ou mande do navegador pela [extensão](docs/extension.md); as imagens soltas ao criar a ideia também vão para lá.
 - **Briefing**: tópicos em markdown, estilo Obsidian, com imagens coladas direto no editor.
-- **Blend**: o design feito a partir do briefing, em HTML puro, versionado (`v1`, `v2`…), em três camadas: tokens, componentes (botão, campo, caixa, alerta, modal…) e telas que só arrumam os componentes. Cada versão tem também assets e notas, e cada tela abre em desktop, tablet ou celular.
+- **Blend**: o design feito a partir do briefing, em HTML puro, versionado (`v1`, `v2`…), em três camadas: tokens, componentes (botão, campo, caixa, alerta, modal…) e telas que só arrumam os componentes. Partes guardam o markup que se repete entre telas, e os ícones vêm da biblioteca que o projeto usa (Material Design Icons, Lucide, Tabler…). Cada versão tem também assets e notas, e cada tela abre em desktop, tablet ou celular.
 - **Revisão**: marque uma área da tela e escreva o que corrigir. O comentário guarda a área e o que está sob ela, e o agente lê pelo MCP, corrige e responde.
-- **MCP**: agentes leem o briefing, criam e editam blends e aplicam o design em outros projetos.
+- **MCP**: agentes leem o briefing, criam e editam blends, veem e medem as telas que escreveram e aplicam o design em outros projetos.
 
 ## Telas
 

@@ -11,6 +11,9 @@ import {
   commentsPath,
   componentsCssPath,
   componentsDir,
+  iconsDir,
+  partsDir,
+  partsJsPath,
   briefingAssetsDir,
   briefingDir,
   ideaDir,
@@ -46,11 +49,14 @@ import {
   type Topic,
 } from './schema.ts'
 import { normalize, safeFileName, slugify, uniqueName } from './slug.ts'
-import { EMPTY_TOKENS, tokensToCss } from './tokens.ts'
+import { EMPTY_TOKENS, iconVar, tokensToCss } from './tokens.ts'
+import { checkIcons, iconName, type Icon } from './icons.ts'
+import { checkPart, checkPartUse, parsePart, partsToJs, type PartInfo } from './parts.ts'
 import {
   STARTER_COMPONENTS,
   STARTER_PIECE_COMPONENTS,
   STARTER_TOKENS,
+  blankScreen,
   starterPiece,
   starterPieceSvg,
   starterScreen,
@@ -567,7 +573,7 @@ export class Vault {
    * Nova versao. Sem `from`, copia a mais nova; com `from: 'empty'` (ou sem
    * nenhuma versao ainda), comeca do modelo.
    */
-  async createBlend(slug: string, opts: { from?: number | 'empty'; notes?: string } = {}): Promise<BlendVersion> {
+  async createBlend(slug: string, opts: { from?: number | 'empty'; notes?: string; kit?: boolean } = {}): Promise<BlendVersion> {
     const existing = await this.listBlends(slug)
     const next = (existing[0]?.version ?? 0) + 1
     const from = opts.from === 'empty' ? undefined : (opts.from ?? existing[0]?.version)
@@ -581,8 +587,10 @@ export class Vault {
     } else {
       const meta = await this.readMeta(slug)
       const piece = meta.kind === 'piece'
+      const kit = piece || opts.kit !== false
       await this.writeTokens(slug, next, STARTER_TOKENS)
-      for (const [file, html] of Object.entries(piece ? STARTER_PIECE_COMPONENTS : STARTER_COMPONENTS)) {
+      const starters = Object.entries(piece ? STARTER_PIECE_COMPONENTS : STARTER_COMPONENTS)
+      for (const [file, html] of starters.filter(([file]) => kit || file === 'base.html')) {
         await this.fs.writeText(joinPath(componentsDir(slug, next), file), html)
       }
       await this.buildComponents(slug, next)
@@ -590,7 +598,7 @@ export class Vault {
         await this.fs.writeText(joinPath(blendAssetsDir(slug, next), 'peca.svg'), starterPieceSvg(meta.name))
         await this.fs.writeText(joinPath(dir, 'index.html'), starterPiece(meta.name))
       } else {
-        await this.fs.writeText(joinPath(dir, 'index.html'), starterScreen(meta.name))
+        await this.fs.writeText(joinPath(dir, 'index.html'), kit ? starterScreen(meta.name) : blankScreen(meta.name))
       }
     }
     const blendMeta: BlendMeta = { createdAt: now(), ...(from !== undefined ? { basedOn: from } : {}) }
@@ -606,7 +614,7 @@ export class Vault {
 
   /** Regenera o `tokens.css` se ele nao bate com o `tokens.json` (editado direto no disco). */
   async buildTokensCss(slug: string, version: number): Promise<void> {
-    const css = tokensToCss(await this.readTokens(slug, version))
+    const css = tokensToCss(await this.readTokens(slug, version), await this.listIcons(slug, version))
     const path = tokensCssPath(slug, version)
     if (!(await this.fs.exists(path)) || (await this.fs.readText(path)) !== css) await this.fs.writeText(path, css)
   }
@@ -622,7 +630,7 @@ export class Vault {
   async writeTokens(slug: string, version: number, tokens: Tokens): Promise<Tokens> {
     const clean = TokensSchema.parse(tokens)
     await this.fs.writeText(tokensPath(slug, version), JSON.stringify(clean, null, 2) + '\n')
-    await this.fs.writeText(tokensCssPath(slug, version), tokensToCss(clean))
+    await this.fs.writeText(tokensCssPath(slug, version), tokensToCss(clean, await this.listIcons(slug, version)))
     return clean
   }
 
@@ -640,11 +648,14 @@ export class Vault {
     if (!(await this.fs.exists(blendDir(slug, version)))) throw new Error(`versao v${version} nao existe`)
     if (path === tokensCssPath(slug, version)) throw new Error('tokens.css e gerado: escreva o tokens.json')
     if (path === componentsCssPath(slug, version)) throw new Error('componentes.css e gerado: escreva componentes/*.html')
+    if (path === partsJsPath(slug, version)) throw new Error('partes.js e gerado: escreva partes/*.html')
     if (path === tokensPath(slug, version)) {
       await this.writeTokens(slug, version, TokensSchema.parse(JSON.parse(content)))
     } else {
       await this.fs.writeText(path, content)
       if (isComponentFile(slug, version, path)) await this.buildComponents(slug, version)
+      if (isInside(partsDir(slug, version), path, 'html')) await this.buildParts(slug, version)
+      if (isInside(iconsDir(slug, version), path, 'svg')) await this.buildTokensCss(slug, version)
     }
     return path
   }
@@ -725,17 +736,79 @@ export class Vault {
     return components
   }
 
+  async listParts(slug: string, version: number): Promise<PartInfo[]> {
+    const dir = partsDir(slug, version)
+    const entries = (await this.fs.list(dir)).filter((e) => !e.dir && extname(e.name) === 'html')
+    const parts = await Promise.all(
+      entries.map(async (e) => {
+        const path = joinPath(dir, e.name)
+        return parsePart(e.name, path, await this.fs.readText(path))
+      }),
+    )
+    return parts.sort((a, b) => a.file.localeCompare(b.file))
+  }
+
+  async buildParts(slug: string, version: number): Promise<PartInfo[]> {
+    const parts = await this.listParts(slug, version)
+    const path = partsJsPath(slug, version)
+    const exists = await this.fs.exists(path)
+    if (!parts.length && !exists) return parts
+    const js = partsToJs(parts)
+    if (!exists || (await this.fs.readText(path)) !== js) await this.fs.writeText(path, js)
+    return parts
+  }
+
+  async listIcons(slug: string, version: number): Promise<Icon[]> {
+    const dir = iconsDir(slug, version)
+    const entries = (await this.fs.list(dir)).filter((e) => !e.dir && extname(e.name) === 'svg')
+    const icons = await Promise.all(
+      entries.map(async (e) => {
+        const path = joinPath(dir, e.name)
+        return { name: iconName(e.name), file: e.name, path, svg: await this.fs.readText(path) }
+      }),
+    )
+    return icons.sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  async addIcon(slug: string, version: number, name: string, svg: string): Promise<Icon> {
+    if (!(await this.fs.exists(blendDir(slug, version)))) throw new Error(`versao v${version} nao existe`)
+    const file = `${slugify(name) || 'icone'}.svg`
+    const path = joinPath(iconsDir(slug, version), file)
+    await this.fs.writeText(path, svg)
+    await this.buildTokensCss(slug, version)
+    return { name: iconName(file), file, path, svg }
+  }
+
   /** Versao sem `componentes/` e do jeito antigo: nao ha o que cobrar das telas. */
   async checkBlend(slug: string, version: number): Promise<CoherenceIssue[]> {
-    const [blend, components] = await Promise.all([this.getBlend(slug, version), this.listComponents(slug, version)])
+    const [blend, components, parts, icons] = await Promise.all([
+      this.getBlend(slug, version),
+      this.listComponents(slug, version),
+      this.listParts(slug, version),
+      this.listIcons(slug, version),
+    ])
     if (!components.length) return []
     const known = new Set(components.flatMap((c) => c.classes))
+    const names = new Set(parts.map((p) => p.name))
+    const vars = new Set(icons.map((i) => iconVar(i.name)))
     const dir = blendDir(slug, version)
     const checks = await Promise.all([
-      ...components.map(async (c) => checkComponent(`componentes/${c.file}`, await this.fs.readText(c.path))),
-      ...blend.screens.map(async (s) => checkScreen(s.file, await this.fs.readText(joinPath(dir, s.file)), known)),
+      ...components.map(async (c) => {
+        const html = await this.fs.readText(c.path)
+        const file = `componentes/${c.file}`
+        return [...checkComponent(file, html), ...checkIcons(file, html, vars)]
+      }),
+      ...parts.map(async (p) => {
+        const html = await this.fs.readText(p.path)
+        const file = `partes/${p.file}`
+        return [...checkPart(file, html, known), ...checkPartUse(file, html, names, '../partes.js'), ...checkIcons(file, html, vars)]
+      }),
+      ...blend.screens.map(async (s) => {
+        const html = await this.fs.readText(joinPath(dir, s.file))
+        return [...checkScreen(s.file, html, known), ...checkPartUse(s.file, html, names, 'partes.js'), ...checkIcons(s.file, html, vars)]
+      }),
     ])
-    return checks.flat()
+    return checks.flat().sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
   }
 
   async listBlendFiles(slug: string, version: number): Promise<RecursiveFile[]> {
@@ -815,5 +888,9 @@ export class Vault {
 }
 
 function isComponentFile(slug: string, version: number, path: string): boolean {
-  return path.startsWith(componentsDir(slug, version) + '/') && extname(path) === 'html'
+  return isInside(componentsDir(slug, version), path, 'html')
+}
+
+function isInside(dir: string, path: string, ext: string): boolean {
+  return path.startsWith(dir + '/') && extname(path) === ext
 }

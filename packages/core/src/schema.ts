@@ -63,6 +63,11 @@ export const TokensSchema = z.object({
   radii: z.array(SizeTokenSchema).default([]),
   spacing: z.array(SizeTokenSchema).default([]),
   shadows: z.array(SizeTokenSchema).default([]),
+  icons: z
+    .string()
+    .regex(/^[a-z0-9-]+$/)
+    .optional()
+    .describe('biblioteca de icones: prefixo do Iconify, ex: "mdi", "lucide", "tabler"'),
 })
 export type Tokens = z.infer<typeof TokensSchema>
 export type ColorToken = z.infer<typeof ColorTokenSchema>

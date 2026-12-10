@@ -12,6 +12,10 @@ export function tokenVar(prefix: string, name: string): string {
   return `--${prefix}-${key || 'x'}`
 }
 
+export const iconVar = (name: string) => tokenVar('icon', name)
+
+export const iconUrl = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+
 export function fontStack(font: FontToken): string {
   const family = /^[\w-]+$/.test(font.family) ? font.family : `"${font.family}"`
   return font.fallback ? `${family}, ${font.fallback}` : family
@@ -28,7 +32,7 @@ export function googleFontUrl(font: FontToken): string {
  * Um `@import` por familia: o Google Fonts recusa o pedido inteiro quando um
  * peso nao existe, e assim uma fonte errada nao derruba as outras.
  */
-export function tokensToCss(tokens: Tokens): string {
+export function tokensToCss(tokens: Tokens, icons: { name: string; svg: string }[] = []): string {
   const imports = tokens.fonts
     .filter((f) => (f.source ?? 'google') === 'google')
     .map((f) => `@import url("${googleFontUrl(f)}");`)
@@ -44,6 +48,10 @@ export function tokensToCss(tokens: Tokens): string {
   block('raios', tokens.radii.map((r) => [tokenVar('radius', r.name), r.value]))
   block('espacos', tokens.spacing.map((s) => [tokenVar('space', s.name), s.value]))
   block('sombras', tokens.shadows.map((s) => [tokenVar('shadow', s.name), s.value]))
+  block(
+    tokens.icons ? `icones (${tokens.icons})` : 'icones',
+    icons.map((i) => [iconVar(i.name), iconUrl(i.svg)]),
+  )
 
   return [
     '/* Gerado pelo mocha a partir de tokens.json. Edite o json, nao este arquivo. */',

@@ -24,7 +24,7 @@ export interface CoherenceIssue {
   /** Relativo a pasta da versao: `index.html`, `componentes/botao.html`. */
   file: string
   line: number
-  kind: 'visual' | 'cor' | 'classe' | 'elemento' | 'link' | 'componente'
+  kind: 'visual' | 'cor' | 'classe' | 'elemento' | 'link' | 'componente' | 'parte' | 'icone'
   message: string
 }
 
@@ -39,7 +39,7 @@ const RAW_COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/
 /** Elementos que sempre pedem um componente. */
 const CONTROLS = /<(button|input|select|textarea|dialog)\b([^>]*)>/gi
 
-const lineAt = (text: string, index: number) => text.slice(0, index).split('\n').length
+export const lineAt = (text: string, index: number) => text.slice(0, index).split('\n').length
 
 const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
 
@@ -52,9 +52,16 @@ export function classesIn(css: string): string[] {
   return [...out].sort()
 }
 
-export function parseComponent(file: string, path: string, html: string): ComponentInfo {
+export function about(html: string, file: string): { name: string; description: string } {
   const title = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1]?.trim()
   const description = /<meta\b[^>]*name\s*=\s*["']description["'][^>]*>/i.exec(html)?.[0]
+  return {
+    name: title ? decodeEntities(title) : basename(file, '.html'),
+    description: decodeEntities(/content\s*=\s*"([^"]*)"/i.exec(description ?? '')?.[1] ?? ''),
+  }
+}
+
+export function parseComponent(file: string, path: string, html: string): ComponentInfo {
   const css = [...html.matchAll(STYLE_BLOCK)]
     .filter((m) => /\bdata-componente\b/i.test(m[1]!))
     .map((m) => dedent(m[2]!))
@@ -62,8 +69,7 @@ export function parseComponent(file: string, path: string, html: string): Compon
   return {
     file,
     path,
-    name: title ? decodeEntities(title) : basename(file, '.html'),
-    description: decodeEntities(/content\s*=\s*"([^"]*)"/i.exec(description ?? '')?.[1] ?? ''),
+    ...about(html, file),
     classes: classesIn(css),
     variants: [...html.matchAll(/\bdata-variante\s*=\s*"([^"]*)"/gi)].map((m) => decodeEntities(m[1]!)),
     css,

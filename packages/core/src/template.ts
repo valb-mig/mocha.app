@@ -308,6 +308,30 @@ export function starterScreen(title: string): string {
 `
 }
 
+export function blankScreen(title: string): string {
+  const name = escapeHtml(title)
+  return `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${name}</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="componentes.css">
+  <style>
+    .pagina { display: flex; flex-direction: column; gap: var(--space-2); max-width: 960px; margin: 0 auto; padding: var(--space-8) var(--space-6); }
+  </style>
+</head>
+<body>
+  <main class="pagina">
+    <h1>${name}</h1>
+    <p class="texto-suave">Só a base: crie os componentes que o briefing pede e monte as telas com eles.</p>
+  </main>
+</body>
+</html>
+`
+}
+
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 }

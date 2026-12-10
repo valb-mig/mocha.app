@@ -25,6 +25,9 @@ export const blendAssetsDir = (slug: string, version: number) => joinPath(blendD
 export const componentsDir = (slug: string, version: number) => joinPath(blendDir(slug, version), 'componentes')
 export const commentsPath = (slug: string, version: number) => joinPath(blendDir(slug, version), 'comentarios.json')
 export const componentsCssPath = (slug: string, version: number) => joinPath(blendDir(slug, version), 'componentes.css')
+export const partsDir = (slug: string, version: number) => joinPath(blendDir(slug, version), 'partes')
+export const partsJsPath = (slug: string, version: number) => joinPath(blendDir(slug, version), 'partes.js')
+export const iconsDir = (slug: string, version: number) => joinPath(blendDir(slug, version), 'icones')
 
 /** `ideias/<slug>/...` -> slug. Usado para saber o que um evento do watcher tocou. */
 export function slugFromPath(path: string): string | null {

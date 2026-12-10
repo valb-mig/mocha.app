@@ -1,5 +1,7 @@
 export * from './components.ts'
 export * from './fs.ts'
+export * from './icons.ts'
+export * from './parts.ts'
 export * from './paths.ts'
 export * from './schema.ts'
 export * from './slug.ts'

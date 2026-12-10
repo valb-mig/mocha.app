@@ -31,3 +31,12 @@
 **Decisão.** CodeMirror 6 com decorações de live preview, no estilo do Obsidian: o arquivo continua markdown puro e só a vista muda.
 
 **Consequências.** O que o agente escreve aparece igual no editor, e o que o usuário escreve chega igual ao agente. Imagens e listas são decorações mantidas à mão em `src/editor/live-preview.ts`.
+
+## ADR-005: O MCP vê as telas pelo Chrome do sistema, por CDP direto
+
+**Contexto.** O agente escrevia telas sem ver o resultado: erros de layout (bloco espremido, conteúdo estourando a largura do celular) só apareciam quando o usuário abria o app. O print das capas sai do WebKitGTK dentro do Tauri, que o MCP, um processo Node à parte, não alcança.
+
+**Decisão.** `ver_tela` e `inspecionar_tela` abrem um Chrome do sistema sem janela e falam com ele pelo protocolo de depuração num pipe (`--remote-debugging-pipe`), com um cliente próprio de umas 150 linhas em `packages/mcp/src/chrome.ts`. Foram considerados o `puppeteer-core` e o `playwright-core`: das seis chamadas do protocolo que bastam (abrir aba, tamanho da tela, navegar, avaliar, print, fechar), eles resolveriam pouco e trariam dependências que o esbuild precisa contornar. Baixar um navegador próprio foi descartado pelo tamanho.
+
+**Consequências.** Sem dependência nova e o MCP continua um arquivo só. Precisa de um Chrome ou Chromium na máquina (`MOCHA_CHROME` aponta outro). A tela é medida no Chromium e o app mostra no WebKitGTK: diferenças de motor podem aparecer em detalhes de fonte e de CSS novo.
+

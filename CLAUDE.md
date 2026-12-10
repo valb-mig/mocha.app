@@ -12,7 +12,7 @@ App desktop (Tauri 2 + React 19) que organiza o design de aplicações web por i
 ## Onde fica cada coisa
 
 - `packages/core`: formato do vault (`Vault`, caminhos, tokens, modelo de blend). Sem React nem Tauri; o app usa pelo `backend.fs` e o MCP pelo `nodeFs`.
-- `packages/mcp`: ferramentas e instruções que o agente lê. Mudou o formato do vault ou o jeito de montar um blend, mude as instruções em `src/index.ts` junto.
+- `packages/mcp`: ferramentas e instruções que o agente lê. Mudou o formato do vault ou o jeito de montar um blend, mude o `src/guide.ts` junto: `brief` são as instruções do servidor (o cliente corta acima de uns 4 KB, então só o essencial) e `TOPICS` o resto, que o agente lê pela ferramenta `guia`. `ver_tela` e `inspecionar_tela` usam o Chrome do sistema por CDP (`src/chrome.ts`).
 - `apps/desktop/src-tauri`: só disco preso ao vault, watcher, protocolo `mocha://` (com miniaturas das referências e prints das capas) e um GET cru para referências. Lógica nova vai para o `core`, não para o Rust.
 - `apps/desktop/src`: interface. `lib/` para estado e adaptadores, `components/` para peças reusáveis, `screens/` para telas.
 - `apps/extension`: extensão do navegador (Chrome e afins, Zen) e o host de native messaging que escreve no vault pelo `core` (`docs/extension.md`).

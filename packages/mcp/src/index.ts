@@ -6,10 +6,15 @@ import { z } from 'zod'
 import {
   DEVICES,
   DeviceSchema,
+  LIBRARIES,
   TokensSchema,
   Vault,
   blendDir,
   briefingDir,
+  fetchIcon,
+  iconId,
+  iconVar,
+  searchIcons,
   ideaDir,
   referencesDir,
   safeJoin,
@@ -17,6 +22,8 @@ import {
   type CoherenceIssue,
   type Comment,
   type ComponentInfo,
+  type Device,
+  type PartInfo,
   type Reference,
 } from '@mocha/core'
 import { nodeFs, nodeGet, resolveVaultPath } from '@mocha/core/node'
@@ -32,20 +39,17 @@ const abs = (rel: string) => path.join(root, rel)
 
 const server = new McpServer({ name: 'mocha', version: '0.1.0' }, { instructions: brief(root) })
 
-class Picture {
-  constructor(
-    readonly png: string,
-    readonly caption: string,
-  ) {}
+class Pictures {
+  constructor(readonly shots: { png: string; caption: string }[]) {}
 }
 
 function ok(data: unknown) {
-  if (data instanceof Picture) {
+  if (data instanceof Pictures) {
     return {
-      content: [
-        { type: 'image' as const, data: data.png, mimeType: 'image/png' },
-        { type: 'text' as const, text: data.caption },
-      ],
+      content: data.shots.flatMap((s) => [
+        { type: 'image' as const, data: s.png, mimeType: 'image/png' },
+        { type: 'text' as const, text: s.caption },
+      ]),
     }
   }
   const text = typeof data === 'string' ? data : JSON.stringify(data, null, 2)
@@ -89,7 +93,12 @@ async function pickVersion(slug: string, version?: number): Promise<BlendVersion
   return latest
 }
 
-const dispositivo = DeviceSchema.optional().describe('desktop (1440px, o padrao), tablet (834px) ou mobile (390px)')
+const dispositivo = z
+  .union([DeviceSchema, z.array(DeviceSchema).min(1)])
+  .optional()
+  .describe('desktop (1440px, o padrao), tablet (834px) ou mobile (390px); uma lista olha em varios de uma vez')
+
+const devices = (given?: Device | Device[]): Device[] => (given === undefined ? ['desktop'] : [given].flat())
 const arquivo = z
   .string()
   .optional()
@@ -110,6 +119,10 @@ async function openComments(slug: string) {
   const blends = await vault.listBlends(slug)
   const all = await Promise.all(blends.map((b) => vault.listComments(slug, b.version)))
   return all.flat().filter((c) => !c.resolvedAt)
+}
+
+function describePart(p: PartInfo) {
+  return { arquivo: `partes/${p.file}`, nome: p.name, titulo: p.title, descricao: p.description, parametros: p.params }
 }
 
 function describeComponent(c: ComponentInfo) {
@@ -330,7 +343,7 @@ tool(
 
 tool(
   'ler_blend',
-  'Le uma versao do blend: telas e componentes (HTML completo), tokens, notas, lista de arquivos e os avisos de coerencia.',
+  'Le uma versao do blend: telas, componentes e partes (HTML completo), tokens, icones, notas, lista de arquivos e os avisos de coerencia.',
   {
     ideia,
     versao,
@@ -340,11 +353,13 @@ tool(
   async ({ ideia, versao, incluir_html }) => {
     const slug = await vault.resolveIdea(ideia)
     const blend = await pickVersion(slug, versao)
-    const [tokens, notes, files, components, issues, comments] = await Promise.all([
+    const [tokens, notes, files, components, parts, icons, issues, comments] = await Promise.all([
       vault.readTokens(slug, blend.version),
       vault.readNotes(slug, blend.version),
       vault.listBlendFiles(slug, blend.version),
       vault.listComponents(slug, blend.version),
+      vault.listParts(slug, blend.version),
+      vault.listIcons(slug, blend.version),
       vault.checkBlend(slug, blend.version),
       vault.listComments(slug, blend.version),
     ])
@@ -368,6 +383,13 @@ tool(
           ...(incluir_html === false ? {} : { html: await vault.readBlendFile(slug, blend.version, `componentes/${c.file}`) }),
         })),
       ),
+      partes: await Promise.all(
+        parts.map(async (p) => ({
+          ...describePart(p),
+          ...(incluir_html === false ? {} : { html: await vault.readBlendFile(slug, blend.version, `partes/${p.file}`) }),
+        })),
+      ),
+      icones: { biblioteca: tokens.icons ?? null, variaveis: icons.map((i) => iconVar(i.name)) },
       avisos: issues.map(describeIssue),
       comentarios_abertos: comments.filter((c) => !c.resolvedAt).length,
       arquivos: files.map((f) => f.file),
@@ -383,13 +405,18 @@ tool(
     ideia,
     a_partir_de: z.number().int().min(0).optional().describe('versao de origem; 0 = modelo vazio'),
     notas: z.string().optional().describe('o que esta versao muda (vai para notas.md)'),
+    kit: z
+      .boolean()
+      .optional()
+      .describe('com a_partir_de 0: false comeca so com tokens, base.html e uma tela vazia, sem o kit de componentes'),
   },
   { readOnlyHint: false },
-  async ({ ideia, a_partir_de, notas }) => {
+  async ({ ideia, a_partir_de, notas, kit }) => {
     const slug = await vault.resolveIdea(ideia)
     const blend = await vault.createBlend(slug, {
       from: a_partir_de === 0 ? 'empty' : a_partir_de,
       notes: notas,
+      kit,
     })
     return describeBlend(blend)
   },
@@ -483,7 +510,7 @@ tool(
 
 tool(
   'definir_tokens',
-  'Substitui os tokens (paleta, fontes, raios, espacos, sombras) de uma versao e regenera o tokens.css. Mande o conjunto inteiro: o que nao vier some.',
+  'Substitui os tokens (paleta, fontes, raios, espacos, sombras e a biblioteca de icones em icons) de uma versao e regenera o tokens.css. Mande o conjunto inteiro: o que nao vier some.',
   { ideia, versao, tokens: TokensSchema },
   { readOnlyHint: false, idempotentHint: true },
   async ({ ideia, versao, tokens }) => {
@@ -491,6 +518,58 @@ tool(
     const blend = await pickVersion(slug, versao)
     const saved = await vault.writeTokens(slug, blend.version, tokens)
     return { versao: blend.version, pasta: abs(blendDir(slug, blend.version)), tokens: saved }
+  },
+)
+
+tool(
+  'buscar_icone',
+  'Procura icones na biblioteca da versao (icons no tokens.json, um prefixo do Iconify) ou na que vier em "biblioteca". Devolve ids "prefixo:nome" para adicionar_icone. Precisa de internet.',
+  {
+    ideia,
+    versao,
+    consulta: z.string().min(1).describe('uma ideia so, em ingles: "bus", "star", "arrow right"'),
+    biblioteca: z.string().optional().describe('prefixo do Iconify; sem ele, o da versao'),
+  },
+  { readOnlyHint: true },
+  async ({ ideia, versao, consulta, biblioteca }) => {
+    const slug = await vault.resolveIdea(ideia)
+    const blend = await pickVersion(slug, versao)
+    const library = biblioteca ?? (await vault.readTokens(slug, blend.version)).icons
+    if (!library) {
+      const known = LIBRARIES.map((l) => `${l.prefix} (${l.name}${l.uses ? `: ${l.uses}` : ''})`).join('; ')
+      throw new Error(
+        `a versao v${blend.version} nao tem biblioteca de icones. Se o projeto ja usa uma, use a mesma; senao pergunte ao usuario ou escolha e grave em icons com definir_tokens. Conhecidas: ${known}`,
+      )
+    }
+    const found = await searchIcons(nodeGet, library, consulta)
+    return { biblioteca: library, icones: found.length ? found : `nada para "${consulta}" em ${library}` }
+  },
+)
+
+tool(
+  'adicionar_icone',
+  'Baixa um icone do Iconify para icones/<nome>.svg da versao e o expoe como var(--icon-<nome>) no tokens.css (data URI, use como mask-image num componente). "icone" e "prefixo:nome" ou so o nome na biblioteca da versao.',
+  {
+    ideia,
+    versao,
+    nome: z.string().min(1).describe('o papel do icone no design: "estrela", "fechar", "rotinas"'),
+    icone: z.string().min(1).describe('"mdi:star" ou "star" (na biblioteca da versao)'),
+  },
+  { readOnlyHint: false, idempotentHint: true },
+  async ({ ideia, versao, nome, icone }) => {
+    const slug = await vault.resolveIdea(ideia)
+    const blend = await pickVersion(slug, versao)
+    const library = (await vault.readTokens(slug, blend.version)).icons
+    const id = iconId(icone, library)
+    const svg = await fetchIcon(nodeGet, id.prefix, id.name)
+    const icon = await vault.addIcon(slug, blend.version, nome, svg)
+    return {
+      versao: blend.version,
+      arquivo: abs(icon.path),
+      variavel: iconVar(icon.name),
+      icone: `${id.prefix}:${id.name}`,
+      ...(library && library !== id.prefix ? { aviso: `a versao usa ${library}; este icone e de ${id.prefix}` } : {}),
+    }
   },
 )
 
@@ -513,11 +592,15 @@ tool(
     inteira: z.boolean().optional().describe('a pagina toda, com a rolagem (ate 4000px de altura); sem ela, so a primeira dobra'),
   },
   { readOnlyHint: true },
-  async ({ ideia, versao, arquivo, dispositivo = 'desktop', inteira = false }) => {
+  async ({ ideia, versao, arquivo, dispositivo, inteira = false }) => {
     const page = await target(ideia, versao, arquivo)
-    const s = await shot(page.url, dispositivo, inteira)
-    const cut = s.cut ? ', cortada na altura' : ''
-    return new Picture(s.png, `${page.label} em ${dispositivo}, ${s.width}x${s.height}px${cut}`)
+    const shots = []
+    for (const device of devices(dispositivo)) {
+      const s = await shot(page.url, device, inteira)
+      const cut = s.cut ? ', cortada na altura' : ''
+      shots.push({ png: s.png, caption: `${page.label} em ${device}, ${s.width}x${s.height}px${cut}` })
+    }
+    return new Pictures(shots)
   },
 )
 
@@ -526,15 +609,19 @@ tool(
   'Mede uma tela ou vitrine de componente na largura do dispositivo e lista os problemas: rolagem lateral, conteudo fora da tela, bloco espremido abaixo do conteudo (flex que encolheu um filho com overflow), texto cortado, textos ou controles sobrepostos, imagem ou fonte que nao carregou. Cada um com seletor, texto e caixa em px.',
   { ideia, versao, arquivo, dispositivo },
   { readOnlyHint: true },
-  async ({ ideia, versao, arquivo, dispositivo = 'desktop' }) => {
+  async ({ ideia, versao, arquivo, dispositivo }) => {
     const page = await target(ideia, versao, arquivo)
-    const report = await inspect(page.url, dispositivo)
-    return {
-      tela: page.label,
-      dispositivo,
-      ...report,
-      problemas: report.problemas.length ? report.problemas : 'nenhum',
+    const reports = []
+    for (const device of devices(dispositivo)) {
+      const report = await inspect(page.url, device)
+      reports.push({
+        tela: page.label,
+        dispositivo: device,
+        ...report,
+        problemas: report.problemas.length ? report.problemas : 'nenhum',
+      })
     }
+    return reports.length === 1 ? reports[0] : reports
   },
 )
 

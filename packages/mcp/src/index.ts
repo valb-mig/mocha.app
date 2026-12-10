@@ -1,15 +1,18 @@
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import {
   DEVICES,
+  DeviceSchema,
   TokensSchema,
   Vault,
   blendDir,
   briefingDir,
   ideaDir,
   referencesDir,
+  safeJoin,
   type BlendVersion,
   type CoherenceIssue,
   type Comment,
@@ -17,6 +20,8 @@ import {
   type Reference,
 } from '@mocha/core'
 import { nodeFs, nodeGet, resolveVaultPath } from '@mocha/core/node'
+import { release } from './chrome.ts'
+import { inspect, shot } from './render.ts'
 
 const root = await resolveVaultPath()
 const vault = new Vault(nodeFs(root))
@@ -107,7 +112,22 @@ O usuario menciona ideias pelo nome no chat: use buscar_ideia ou passe o nome di
 
 const server = new McpServer({ name: 'mocha', version: '0.1.0' }, { instructions: INSTRUCTIONS })
 
+class Picture {
+  constructor(
+    readonly png: string,
+    readonly caption: string,
+  ) {}
+}
+
 function ok(data: unknown) {
+  if (data instanceof Picture) {
+    return {
+      content: [
+        { type: 'image' as const, data: data.png, mimeType: 'image/png' },
+        { type: 'text' as const, text: data.caption },
+      ],
+    }
+  }
   const text = typeof data === 'string' ? data : JSON.stringify(data, null, 2)
   return { content: [{ type: 'text' as const, text }] }
 }
@@ -147,6 +167,23 @@ async function pickVersion(slug: string, version?: number): Promise<BlendVersion
   const [latest] = await vault.listBlends(slug)
   if (!latest) throw new Error('esta ideia ainda nao tem blend. Use criar_blend.')
   return latest
+}
+
+const dispositivo = DeviceSchema.optional().describe('desktop (1440px, o padrao), tablet (834px) ou mobile (390px)')
+const arquivo = z
+  .string()
+  .optional()
+  .describe('tela ("index.html", o padrao) ou vitrine de um componente ("componentes/botao.html")')
+
+async function target(ideia: string, version?: number, file = 'index.html') {
+  if (!file.endsWith('.html')) throw new Error(`so tela ou componente (.html): ${file}`)
+  const slug = await vault.resolveIdea(ideia)
+  const blend = await pickVersion(slug, version)
+  const rel = safeJoin(blendDir(slug, blend.version), file)
+  await vault.readBlendFile(slug, blend.version, file).catch(() => {
+    throw new Error(`v${blend.version} nao tem ${file}`)
+  })
+  return { url: pathToFileURL(abs(rel)).href, label: `v${blend.version}/${file}` }
 }
 
 async function openComments(slug: string) {
@@ -536,5 +573,45 @@ tool(
     return { versao: blend.version, pasta: abs(blendDir(slug, blend.version)), tokens: saved }
   },
 )
+
+tool(
+  'ver_tela',
+  'Print PNG de uma tela ou da vitrine de um componente, renderizada no Chrome do sistema na largura do dispositivo, como o app mostra. Use depois de escrever, para ver o que fez.',
+  {
+    ideia,
+    versao,
+    arquivo,
+    dispositivo,
+    inteira: z.boolean().optional().describe('a pagina toda, com a rolagem (ate 4000px de altura); sem ela, so a primeira dobra'),
+  },
+  { readOnlyHint: true },
+  async ({ ideia, versao, arquivo, dispositivo = 'desktop', inteira = false }) => {
+    const page = await target(ideia, versao, arquivo)
+    const s = await shot(page.url, dispositivo, inteira)
+    const cut = s.cut ? ', cortada na altura' : ''
+    return new Picture(s.png, `${page.label} em ${dispositivo}, ${s.width}x${s.height}px${cut}`)
+  },
+)
+
+tool(
+  'inspecionar_tela',
+  'Mede uma tela ou vitrine de componente na largura do dispositivo e lista os problemas: rolagem lateral, conteudo fora da tela, bloco espremido abaixo do conteudo (flex que encolheu um filho com overflow), texto cortado, textos ou controles sobrepostos, imagem ou fonte que nao carregou. Cada um com seletor, texto e caixa em px.',
+  { ideia, versao, arquivo, dispositivo },
+  { readOnlyHint: true },
+  async ({ ideia, versao, arquivo, dispositivo = 'desktop' }) => {
+    const page = await target(ideia, versao, arquivo)
+    const report = await inspect(page.url, dispositivo)
+    return {
+      tela: page.label,
+      dispositivo,
+      ...report,
+      problemas: report.problemas.length ? report.problemas : 'nenhum',
+    }
+  },
+)
+
+const quit = () => void release().finally(() => process.exit(0))
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, quit)
+process.stdin.once('end', quit)
 
 await server.connect(new StdioServerTransport())

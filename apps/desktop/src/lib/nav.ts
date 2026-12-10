@@ -14,7 +14,7 @@ export interface OpenBlend {
   tab: BlendTab
 }
 
-export type BlendTab = 'screens' | 'components' | 'palette' | 'fonts' | 'tokens' | 'assets' | 'notes'
+export type BlendTab = 'screens' | 'components' | 'palette' | 'fonts' | 'icons' | 'tokens' | 'assets' | 'notes'
 
 interface IdeaUi {
   topic?: string

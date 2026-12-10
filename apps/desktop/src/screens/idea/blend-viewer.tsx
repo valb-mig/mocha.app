@@ -14,7 +14,7 @@ import { useIdeaUi, useNav, type BlendTab, type OpenBlend } from '@/lib/nav'
 import { useBlendTick, useBlends, useCoherence, useComments, useIdea } from '@/lib/vault'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { AssetsTab, FontsTab, NotesTab, PaletteTab, TokensTab } from './blend-tabs'
+import { AssetsTab, FontsTab, IconsTab, NotesTab, PaletteTab, TokensTab } from './blend-tabs'
 import { ComponentsTab, IssuesButton } from './components-tab'
 import { CommentsPanel, ReviewLayer } from './review'
 
@@ -23,6 +23,7 @@ const TABS: { id: BlendTab; label: string }[] = [
   { id: 'components', label: 'Componentes' },
   { id: 'palette', label: 'Paleta' },
   { id: 'fonts', label: 'Fontes' },
+  { id: 'icons', label: 'Ícones' },
   { id: 'tokens', label: 'Tokens' },
   { id: 'assets', label: 'Assets' },
   { id: 'notes', label: 'Notas' },
@@ -272,6 +273,7 @@ export function BlendViewer({
           )}
           {open.tab === 'palette' && <PaletteTab slug={slug} version={blend.version} />}
           {open.tab === 'fonts' && <FontsTab slug={slug} version={blend.version} />}
+          {open.tab === 'icons' && <IconsTab slug={slug} version={blend.version} />}
           {open.tab === 'tokens' && <TokensTab slug={slug} version={blend.version} />}
           {open.tab === 'assets' && <AssetsTab slug={slug} version={blend.version} path={blend.path} />}
           {open.tab === 'notes' && <NotesTab slug={slug} version={blend.version} />}

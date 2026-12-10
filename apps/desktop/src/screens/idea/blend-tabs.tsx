@@ -1,11 +1,14 @@
 import { useEffect, type ReactNode } from 'react'
-import { Copy, FolderOpen } from 'lucide-react'
+import { ChevronDown, Copy, FolderOpen } from 'lucide-react'
 import { motion } from 'motion/react'
 import { toast } from 'sonner'
 import {
+  LIBRARIES,
   blendDir,
   fontStack,
   googleFontUrl,
+  iconUrl,
+  iconVar,
   notesPath,
   tokenVar,
   type ColorToken,
@@ -13,12 +16,13 @@ import {
   type Tokens,
 } from '@mocha/core'
 import { Button } from '@/components/ui/button'
+import { Menu, MenuItem } from '@/components/ui/menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tip } from '@/components/ui/tooltip'
 import { MarkdownEditor } from '@/editor/markdown-editor'
 import { backend } from '@/lib/backend'
 import { fileSize } from '@/lib/time'
-import { useBlendAssets, useTokens, vault } from '@/lib/vault'
+import { useBlendAssets, useIcons, useTokens, vault } from '@/lib/vault'
 
 async function copy(text: string, what = text) {
   await navigator.clipboard.writeText(text)
@@ -220,6 +224,78 @@ export function FontsTab({ slug, version }: { slug: string; version: number }) {
           )
         })}
       </div>
+    </Scroll>
+  )
+}
+
+export function IconsTab({ slug, version }: { slug: string; version: number }) {
+  const { tokens, state, error } = useTokensView(slug, version)
+  const { data: icons, isPending } = useIcons(slug, version)
+  if (state === 'loading' || isPending) return <GridSkeleton />
+  if (state === 'error') return <TokensError error={error} />
+  const library = LIBRARIES.find((l) => l.prefix === tokens?.icons)
+
+  const choose = async (prefix: string, name: string) => {
+    if (!tokens) return
+    await vault.writeTokens(slug, version, { ...tokens, icons: prefix })
+    toast('Biblioteca de ícones', { description: name })
+  }
+
+  return (
+    <Scroll>
+      <Section title="Biblioteca">
+        <div className="flex flex-wrap items-center gap-3">
+          <Menu
+            trigger={
+              <Button variant="secondary" size="sm">
+                {library?.name ?? tokens?.icons ?? 'Escolher biblioteca'}
+                <ChevronDown />
+              </Button>
+            }
+          >
+            {LIBRARIES.map((l) => (
+              <MenuItem key={l.prefix} onSelect={() => choose(l.prefix, l.name)}>
+                {l.name}
+                <span className="ml-auto pl-4 font-mono text-[11px] text-faint">{l.prefix}</span>
+              </MenuItem>
+            ))}
+          </Menu>
+          <span className="text-[12.5px] text-faint">
+            {library?.uses
+              ? `A mesma de ${library.uses}.`
+              : 'Se o projeto já usa uma biblioteca, escolha a mesma. O agente busca e adiciona os ícones nela.'}
+          </span>
+        </div>
+      </Section>
+      <Section title={icons?.length === 1 ? '1 ícone' : `${icons?.length ?? 0} ícones`}>
+        {icons?.length ? (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-3">
+            {icons.map((icon, i) => {
+              const mask = iconUrl(icon.svg)
+              return (
+                <motion.button
+                  key={icon.file}
+                  {...stagger(i)}
+                  onClick={() => copy(`var(${iconVar(icon.name)})`)}
+                  className="flex flex-col items-center gap-2.5 rounded-lg border border-line bg-bg px-2 pt-4 pb-2.5 transition-colors hover:border-line-strong"
+                >
+                  <span
+                    className="size-7 bg-fg"
+                    style={{ maskImage: mask, WebkitMaskImage: mask, maskSize: 'contain', WebkitMaskSize: 'contain', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat', maskPosition: 'center', WebkitMaskPosition: 'center' }}
+                  />
+                  <span className="max-w-full truncate font-mono text-[11px] text-muted">{icon.name}</span>
+                </motion.button>
+              )
+            })}
+          </div>
+        ) : (
+          <p className="text-[13px] text-faint">
+            Nenhum ícone ainda. O agente acha com <span className="font-mono text-muted">buscar_icone</span> e guarda com{' '}
+            <span className="font-mono text-muted">adicionar_icone</span>; cada um vira{' '}
+            <span className="font-mono text-muted">var(--icon-nome)</span> no tokens.css.
+          </p>
+        )}
+      </Section>
     </Scroll>
   )
 }

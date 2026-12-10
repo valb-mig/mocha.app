@@ -23,6 +23,8 @@ export const keys = {
   blends: (slug: string) => ['idea', slug, 'blends'] as const,
   tokens: (slug: string, v: number) => ['idea', slug, 'blend', v, 'tokens'] as const,
   components: (slug: string, v: number) => ['idea', slug, 'blend', v, 'components'] as const,
+  parts: (slug: string, v: number) => ['idea', slug, 'blend', v, 'parts'] as const,
+  icons: (slug: string, v: number) => ['idea', slug, 'blend', v, 'icons'] as const,
   coherence: (slug: string, v: number) => ['idea', slug, 'blend', v, 'coherence'] as const,
   comments: (slug: string, v: number) => ['idea', slug, 'blend', v, 'comments'] as const,
   assets: (slug: string, v: number) => ['idea', slug, 'blend', v, 'assets'] as const,
@@ -42,6 +44,10 @@ export const useTokens = (slug: string, v: number) =>
   useQuery({ queryKey: keys.tokens(slug, v), queryFn: () => vault.readTokens(slug, v) })
 export const useComponents = (slug: string, v: number) =>
   useQuery({ queryKey: keys.components(slug, v), queryFn: () => vault.listComponents(slug, v) })
+export const useParts = (slug: string, v: number) =>
+  useQuery({ queryKey: keys.parts(slug, v), queryFn: () => vault.listParts(slug, v) })
+export const useIcons = (slug: string, v: number) =>
+  useQuery({ queryKey: keys.icons(slug, v), queryFn: () => vault.listIcons(slug, v) })
 export const useCoherence = (slug: string, v: number) =>
   useQuery({ queryKey: keys.coherence(slug, v), queryFn: () => vault.checkBlend(slug, v) })
 export const useComments = (slug: string, v: number) =>
@@ -86,7 +92,7 @@ export function startVaultSync() {
   return backend.onChange((paths) => {
     const slugs = new Set<string>()
     const dirs = new Set<string>()
-    const generated = new Map<string, { slug: string; version: number; tokens: boolean; components: boolean }>()
+    const generated = new Map<string, { slug: string; version: number; tokens: boolean; components: boolean; parts: boolean }>()
     for (const p of paths) {
       const slug = slugFromPath(p)
       if (slug) slugs.add(slug)
@@ -94,11 +100,12 @@ export function startVaultSync() {
       // Comentar ou anotar nao muda a tela: recarregar perderia a rolagem da revisao.
       if (m?.[1] && !QUIET.test(p)) dirs.add(m[1])
       // Agente que escreve direto no disco nao regenera os gerados: o app regenera.
-      const g = /^ideias\/([^/]+)\/blends\/v(\d+)\/(tokens\.json$|componentes\/)/.exec(p)
+      const g = /^ideias\/([^/]+)\/blends\/v(\d+)\/(tokens\.json$|icones\/|componentes\/|partes\/)/.exec(p)
       if (g) {
         const key = `${g[1]}/${g[2]}`
-        const entry = generated.get(key) ?? { slug: g[1]!, version: Number(g[2]), tokens: false, components: false }
-        if (g[3] === 'tokens.json') entry.tokens = true
+        const entry = generated.get(key) ?? { slug: g[1]!, version: Number(g[2]), tokens: false, components: false, parts: false }
+        if (g[3] === 'tokens.json' || g[3] === 'icones/') entry.tokens = true
+        else if (g[3] === 'partes/') entry.parts = true
         else entry.components = true
         generated.set(key, entry)
       }
@@ -107,6 +114,7 @@ export function startVaultSync() {
       // JSON pela metade ou HTML invalido no meio de uma escrita: fica para o proximo evento.
       if (g.tokens) void vault.buildTokensCss(g.slug, g.version).catch(() => {})
       if (g.components) void vault.buildComponents(g.slug, g.version).catch(() => {})
+      if (g.parts) void vault.buildParts(g.slug, g.version).catch(() => {})
     }
     if (slugs.size || paths.some((p) => p === 'ideias')) {
       void queryClient.invalidateQueries({ queryKey: keys.ideas })

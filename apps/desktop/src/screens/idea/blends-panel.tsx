@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, Copy, FolderOpen, MessageSquare, Monitor, MoreHorizontal, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, FolderOpen, MessageSquare, Monitor, MoreHorizontal, Plus, Sparkles, SquareDashed, Trash2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
 import type { BlendVersion } from '@mocha/core'
@@ -13,20 +13,21 @@ import { backend } from '@/lib/backend'
 import { cn } from '@/lib/cn'
 import { useNav, type OpenBlend } from '@/lib/nav'
 import { timeAgo } from '@/lib/time'
-import { keys, queryClient, useBlendTick, useBlends, useComments, vault } from '@/lib/vault'
+import { keys, queryClient, useBlendTick, useBlends, useComments, useIdea, vault } from '@/lib/vault'
 
-export async function createVersion(slug: string, from?: number | 'empty'): Promise<BlendVersion> {
-  const blend = await vault.createBlend(slug, { from })
+export async function createVersion(slug: string, from?: number | 'empty', kit?: boolean): Promise<BlendVersion> {
+  const blend = await vault.createBlend(slug, { from, kit })
   await queryClient.invalidateQueries({ queryKey: keys.idea(slug) })
   return blend
 }
 
 export function BlendsPanel({ slug, onOpen }: { slug: string; onOpen: (open: OpenBlend) => void }) {
   const { data: blends, isPending } = useBlends(slug)
+  const { data: idea } = useIdea(slug)
   const latest = blends?.[0]
 
-  const create = async (from?: number | 'empty') => {
-    await createVersion(slug, from)
+  const create = async (from?: number | 'empty', kit?: boolean) => {
+    await createVersion(slug, from, kit)
     onOpen({ tab: 'screens' })
   }
 
@@ -49,6 +50,11 @@ export function BlendsPanel({ slug, onOpen }: { slug: string; onOpen: (open: Ope
             <MenuItem icon={<Sparkles />} onSelect={() => create('empty')}>
               Do zero
             </MenuItem>
+            {idea?.kind !== 'piece' && (
+              <MenuItem icon={<SquareDashed />} onSelect={() => create('empty', false)}>
+                Do zero, só a base
+              </MenuItem>
+            )}
           </Menu>
         )}
       </div>

@@ -79,3 +79,11 @@
 **Decisão.** `mocha mcp` serve os agentes, com as mesmas ferramentas de antes, e `mocha listar`, `ler`, `verificar` e `print` atendem o terminal, com `--json`. Os dois chamam os mesmos casos de uso do core. API local e SDK ficaram de fora: nada os usaria hoje. Apagar continua só no app.
 
 **Consequências.** O Node deixa de ser necessário para o MCP. No Linux o Chrome abre por um `sh` que apaga o perfil temporário quando o navegador fecha, mesmo que o mocha morra; no Windows os canos vão por `--remote-debugging-io-pipes`.
+
+## ADR-011: O visor mostra o blend pelo Chrome, em imagem
+
+**Contexto.** GPUI não desenha HTML. Embutir o WebKitGTK prenderia o app ao Linux, e no Wayland a webview não entra numa janela que não seja GTK. O app vai para o Windows também, e o MCP já usa o Chrome do sistema para ver as telas.
+
+**Decisão.** O visor mostra um print da tela e só liga a transmissão ao vivo quando o usuário interage: o Chrome manda quadros JPEG por CDP e recebe ponteiro, rolagem e texto pelo mesmo pipe. Um protótipo em GPUI mostrou uma página simples, rolando, a 48 a 60 quadros por segundo em 1440×900 com uma GPU Intel UHD 630.
+
+**Consequências.** O usuário e o agente passam a ver a tela no mesmo motor, e o HTML de um agente nunca roda dentro do processo do app. Com a tela viva são ~100 MB da janela e ~400 MB do Chrome, que fecha depois de dois minutos parado. O app exige um Chrome, Chromium, Brave ou Edge instalado. Durante a rolagem a decodificação dos quadros ocupa perto de um núcleo.

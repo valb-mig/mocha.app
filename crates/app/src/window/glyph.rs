@@ -7,6 +7,7 @@ use super::theme;
 pub enum Glyph {
     Back,
     Check,
+    Close,
     Desktop,
     Down,
     External,
@@ -28,6 +29,8 @@ pub enum Glyph {
     System,
     Tablet,
     Text,
+    Trash,
+    Undo,
 }
 
 impl Glyph {
@@ -43,6 +46,7 @@ impl From<Glyph> for Icon {
         Icon::empty().data(match glyph {
             Glyph::Back => include_bytes!("../../../../assets/icons/back.svg").as_slice(),
             Glyph::Check => include_bytes!("../../../../assets/icons/check.svg"),
+            Glyph::Close => include_bytes!("../../../../assets/icons/close.svg"),
             Glyph::Desktop => include_bytes!("../../../../assets/icons/desktop.svg"),
             Glyph::Down => include_bytes!("../../../../assets/icons/down.svg"),
             Glyph::External => include_bytes!("../../../../assets/icons/external.svg"),
@@ -64,6 +68,8 @@ impl From<Glyph> for Icon {
             Glyph::System => include_bytes!("../../../../assets/icons/system.svg"),
             Glyph::Tablet => include_bytes!("../../../../assets/icons/tablet.svg"),
             Glyph::Text => include_bytes!("../../../../assets/icons/text.svg"),
+            Glyph::Trash => include_bytes!("../../../../assets/icons/trash.svg"),
+            Glyph::Undo => include_bytes!("../../../../assets/icons/undo.svg"),
         })
     }
 }

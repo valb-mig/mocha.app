@@ -29,6 +29,9 @@ impl Room {
             .size_full()
             .when(self.sidebar, |this| this.child(self.side(&open, cx)))
             .child(div().flex_1().min_w_0().h_full().p_3().child(stage))
+            .when(self.reviewing, |this| {
+                this.child(self.comments_panel(&open, cx))
+            })
             .into_any_element()
     }
 

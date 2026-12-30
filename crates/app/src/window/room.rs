@@ -31,7 +31,7 @@ const REST: Duration = Duration::from_millis(500);
 const OVERDRAW: Pixels = px(400.);
 pub const NARROW: Pixels = px(1080.);
 
-actions!(room, [Search, Up, ToggleSidebar, Browser]);
+actions!(room, [Search, Up, ToggleSidebar, Browser, Review]);
 
 pub fn bind(cx: &mut App) {
     cx.bind_keys([
@@ -39,6 +39,7 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("escape", Up, Some(CONTEXT)),
         KeyBinding::new("alt-left", Up, Some(CONTEXT)),
         KeyBinding::new("ctrl-b", ToggleSidebar, Some(CONTEXT)),
+        KeyBinding::new("ctrl-r", Review, Some(CONTEXT)),
         KeyBinding::new("ctrl-o", Browser, Some(CONTEXT)),
     ]);
 }
@@ -55,6 +56,8 @@ pub struct Room {
     pub stage: Option<Entity<Stage>>,
     pub folded: HashSet<String>,
     pub sidebar: bool,
+    pub reviewing: bool,
+    pub chosen: Option<String>,
     pub notice: Option<String>,
     pub list: ListState,
     pub rows: Rc<Vec<Row>>,
@@ -95,6 +98,8 @@ impl Room {
             stage: None,
             folded: HashSet::new(),
             sidebar: true,
+            reviewing: false,
+            chosen: None,
             notice: None,
             list: ListState::new(0, ListAlignment::Top, OVERDRAW),
             rows: Rc::default(),
@@ -170,7 +175,7 @@ impl Room {
         }));
     }
 
-    fn enter(&mut self, cx: &mut Context<Self>) {
+    pub fn enter(&mut self, cx: &mut Context<Self>) {
         let Some(slug) = self.place.slug().map(str::to_owned) else {
             return;
         };
@@ -202,6 +207,8 @@ impl Room {
         let Place::Screen(slug, file) = self.place.clone() else {
             self.stage = None;
             self.usage = None;
+            self.reviewing = false;
+            self.chosen = None;
             return;
         };
         let Some(open) = self.open.clone() else {
@@ -217,18 +224,18 @@ impl Room {
         let Some(url) = self.desk.url(&place) else {
             return;
         };
-        let device = if open.idea.kind == Kind::Piece {
-            Device::Desktop
-        } else {
-            self.device
-        };
+        let device = self.device_shown();
         match &self.stage {
             Some(stage) => stage.update(cx, |stage, cx| stage.show(url, device, cx)),
             None => {
                 let chrome = self.desk.chrome.clone();
-                self.stage = Some(cx.new(|cx| Stage::new(chrome, url, device, cx)));
+                let stage = cx.new(|cx| Stage::new(chrome, url, device, cx));
+                cx.subscribe(&stage, |room, _, said, cx| room.heard(said, cx))
+                    .detach();
+                self.stage = Some(stage);
             }
         }
+        self.mark(cx);
         let (desk, version) = (self.desk.clone(), blend.version);
         let read = cx.background_spawn(async move {
             let usage = data::usage(&desk, &slug, version, &file);
@@ -271,6 +278,14 @@ impl Room {
             stage.update(cx, |stage, cx| stage.reload(cx));
         }
         self.enter(cx);
+    }
+
+    pub fn device_shown(&self) -> Device {
+        let piece = self
+            .open
+            .as_ref()
+            .is_some_and(|open| open.idea.kind == Kind::Piece);
+        if piece { Device::Desktop } else { self.device }
     }
 
     pub fn shown(&self) -> Option<(u32, &Screen)> {
@@ -320,6 +335,8 @@ impl Room {
         if let Some((_, screen)) = self.shown() {
             let here = "Nesta tela";
             picks.extend([
+                Pick::new(here, Glyph::Review, "Marcar áreas e comentar", Do::Review)
+                    .note("Ctrl R"),
                 Pick::new(here, Glyph::External, "Abrir no navegador", Do::Browser).note("Ctrl O"),
                 Pick::new(here, Glyph::Desktop, "Ver no computador", Do::Desktop),
                 Pick::new(here, Glyph::Tablet, "Ver no tablet", Do::Tablet),
@@ -366,6 +383,7 @@ impl Room {
             Do::Tablet => self.turn(Device::Tablet, cx),
             Do::Desktop => self.turn(Device::Desktop, cx),
             Do::Browser => self.browse(cx),
+            Do::Review => self.review(true, cx),
             Do::Folder => {
                 if let Some(slug) = self.place.slug() {
                     cx.open_with_system(&self.desk.disk.place(&path::idea(slug)));
@@ -440,7 +458,15 @@ impl Render for Room {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(|room, _: &Search, window, cx| room.search(window, cx)))
-            .on_action(cx.listener(|room, _: &Up, _, cx| room.go(room.place.up(), cx)))
+            .on_action(cx.listener(|room, _: &Up, _, cx| match room.reviewing {
+                true => room.review(false, cx),
+                false => room.go(room.place.up(), cx),
+            }))
+            .on_action(cx.listener(|room, _: &Review, _, cx| {
+                if room.stage.is_some() {
+                    room.review(!room.reviewing, cx);
+                }
+            }))
             .on_action(cx.listener(|room, _: &Browser, _, cx| room.browse(cx)))
             .on_action(cx.listener(|room, _: &ToggleSidebar, _, cx| {
                 room.sidebar = !room.sidebar;

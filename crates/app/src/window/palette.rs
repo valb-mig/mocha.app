@@ -20,6 +20,7 @@ pub enum Do {
     Tablet,
     Desktop,
     Browser,
+    Review,
     Folder,
     Create(String),
     Copy(String),

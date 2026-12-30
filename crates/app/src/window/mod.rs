@@ -1,3 +1,4 @@
+mod composer;
 mod controls;
 mod covers;
 mod data;
@@ -10,6 +11,7 @@ mod leaf;
 mod palette;
 mod parts;
 mod place;
+mod review;
 mod room;
 mod rows;
 mod screen;
@@ -38,6 +40,7 @@ pub fn run(desk: Desk, first: Place) {
             theme::install(cx);
             room::bind(cx);
             palette::bind(cx);
+            composer::bind(cx);
             cx.bind_keys([KeyBinding::new("ctrl-q", Quit, None)]);
             cx.on_action(|_: &Quit, cx| cx.quit());
             let closing = desk.clone();

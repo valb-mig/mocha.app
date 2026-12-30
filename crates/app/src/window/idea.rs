@@ -257,7 +257,7 @@ impl Room {
         open: &Open,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let place = Place::Screen(open.idea.slug.clone(), comment.screen.clone());
+        let id = comment.id.clone();
         let label = open
             .screen(&comment.screen)
             .map_or(&comment.screen, |screen| &screen.label);
@@ -294,7 +294,7 @@ impl Room {
                     .child(comment.text.clone())
                     .child(parts::faint(note)),
             )
-            .on_click(cx.listener(move |room, _, _, cx| room.go(place.clone(), cx)))
+            .on_click(cx.listener(move |room, _, _, cx| room.choose(&id, cx)))
     }
 }
 

@@ -167,6 +167,28 @@ fn actions(room: &Room, cx: &mut Context<Room>) -> Vec<AnyElement> {
                     .on_click(cx.listener(|room, _, _, cx| room.browse(cx)))
                     .into_any_element(),
             );
+            let waiting = room.open.as_ref().map_or(0, |open| open.waiting().count());
+            let label = if waiting > 0 {
+                format!("Revisar  {waiting}")
+            } else {
+                "Revisar".into()
+            };
+            all.push(
+                Button::new("review")
+                    .map(|button| {
+                        if room.reviewing {
+                            button.primary()
+                        } else {
+                            button.ghost()
+                        }
+                    })
+                    .small()
+                    .icon(Glyph::Review)
+                    .label(label)
+                    .tooltip("Marcar áreas da tela e comentar (Ctrl R)")
+                    .on_click(cx.listener(|room, _, _, cx| room.review(!room.reviewing, cx)))
+                    .into_any_element(),
+            );
             all
         }
         Place::Idea(_) | Place::Leaf(..) => {

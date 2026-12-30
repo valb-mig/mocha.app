@@ -8,6 +8,9 @@ cada versao do design em tres camadas: tokens.json -> componentes/*.html -> tela
 se repete entre telas) e icones/ (da biblioteca do projeto). A tela so arruma (layout); quem pinta e o componente.
 tokens.css, componentes.css e partes.js sao gerados: nunca edite a mao.
 
+Telas por grupo: o <title> e "Grupo · Opcao · Nome". Quando o usuario escolhe uma opcao, organizar_telas marca a
+escolhida e descarta as outras. ler_blend vem sem HTML: peca em arquivos o que vai ler ou mexer.
+
 Antes de agir, leia com a ferramenta guia o topico do que vai fazer:
 - "blend": montar ou mudar tokens, componentes, partes, icones e telas. Leia antes de escrever o primeiro arquivo.
 - "peca": a ideia e uma peca unica (ler_ideia diz o tipo). Leia junto com "blend".
@@ -29,8 +32,9 @@ Cada versao do blend (blends/vN/) e o design feito a partir do briefing, em tres
    tokens.css e GERADO a partir dele: nunca edite a mao; use definir_tokens.
 2. componentes/<nome>.html: um arquivo por componente (botao, campo, caixa, alerta, modal, cabecalho, card...).
    componentes.css e GERADO juntando o CSS de todos: nunca edite a mao.
-3. *.html: as telas, uma por arquivo (index.html primeiro). O <title> vira o nome da tela no app.
-- notas.md: o que mudou nesta versao. assets/: svgs, imagens e fontes da versao.
+3. *.html: as telas, uma por arquivo (index.html primeiro). O <title> vira o nome da tela no app (ver Organizar).
+- notas.md: o que mudou nesta versao; a primeira linha ("# v42 · Biblioteca") e o nome da versao no app.
+  assets/: svgs, imagens e fontes da versao.
 
 Componentes (obrigatorio: e o que deixa o design coerente):
 - A tela so arruma; quem pinta e o componente. O <style> de uma tela so faz layout: display, grid, flex, gap,
@@ -87,6 +91,18 @@ Ao montar ou editar um blend:
 - Mudanca grande = versao nova (criar_blend copia a mais nova). Ajuste pequeno = editar a versao atual.
   Comecando do zero: criar_blend com a_partir_de 0 traz um kit generico de componentes; kit: false traz so a base.
 - Escreva em notas.md o que mudou e por que.
+
+Organizar as telas (cada versao copia as telas da anterior; o usuario acha a tela pela lista agrupada do app):
+- O <title> e "Grupo · Opcao · Nome": "Biblioteca · A · Capas vazando", "Fila · Lista". O app agrupa pelo que vem
+  antes do primeiro " · ". Um grupo por area do app, com o mesmo nome em todas as versoes.
+- Opcoes para o usuario escolher: uma tela por opcao no mesmo grupo (A, B, C) e, em notas.md, o que cada uma ganha
+  e custa.
+- O usuario escolheu? organizar_telas marca a escolhida e descarta as outras opcoes (so as opcoes: telas do grupo que
+  nao concorrem ficam). Ele tambem marca no app, e ler_blend mostra o estado. Descartada some da lista do app, sai do
+  verificar_blend e nao vai para a proxima versao; o arquivo fica na versao dela.
+- ler_blend devolve o mapa (telas por grupo, quais sao novas nesta versao, componentes e para que servem, partes)
+  sem HTML. Peca em arquivos o HTML do que vai ler ou mexer, inclusive dos componentes que a tela vai usar: eles
+  vem com as classes e variantes.
 
 Conferir o que fez:
 - ver_tela mostra a tela (ou componentes/<nome>.html, a vitrine, ou partes/<nome>.html) do jeito que o app mostra,

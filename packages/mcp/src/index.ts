@@ -18,6 +18,7 @@ import {
   ideaDir,
   referencesDir,
   safeJoin,
+  screenGroups,
   type BlendVersion,
   type CoherenceIssue,
   type Comment,
@@ -25,6 +26,7 @@ import {
   type Device,
   type PartInfo,
   type Reference,
+  type Screen,
 } from '@mocha/core'
 import { nodeFs, nodeGet, resolveVaultPath } from '@mocha/core/node'
 import { release } from './chrome.ts'
@@ -177,14 +179,45 @@ function describeTarget(t: NonNullable<Comment['target']>) {
   }
 }
 
+const STATUS = { chosen: 'escolhida', discarded: 'descartada' } as const
+const live = (screens: Screen[]) => screens.filter((s) => s.status !== 'discarded')
+
+function describeScreens(screens: Screen[]) {
+  const discarded = screens.filter((s) => s.status === 'discarded').map((s) => s.file)
+  return {
+    telas: screenGroups(live(screens)).map((g) => ({
+      grupo: g.name,
+      telas: g.screens.map((s) => ({
+        arquivo: s.file,
+        nome: s.label,
+        ...(s.status ? { estado: STATUS[s.status] } : {}),
+        ...(s.fresh ? { nova: true } : {}),
+      })),
+    })),
+    ...(discarded.length ? { descartadas: discarded } : {}),
+  }
+}
+
 function describeBlend(b: BlendVersion) {
   return {
     versao: b.version,
+    ...(b.title ? { titulo: b.title } : {}),
     pasta: abs(b.path),
     criado: b.createdAt,
     baseadoEm: b.basedOn,
-    telas: b.screens.map((s) => ({ arquivo: s.file, titulo: s.title })),
+    ...describeScreens(b.screens),
   }
+}
+
+function describeVersion(b: BlendVersion) {
+  const screens = live(b.screens)
+  const fresh = screens.filter((s) => s.fresh).length
+  return [
+    `- v${b.version}${b.title ? ` · ${b.title}` : ''}`,
+    b.basedOn ? ` (de v${b.basedOn})` : '',
+    `: ${screens.length} telas`,
+    fresh ? `, ${fresh} novas` : '',
+  ].join('')
 }
 
 tool(
@@ -242,7 +275,7 @@ tool(
       `pasta: ${abs(ideaDir(slug))}`,
       `quadro de referencias: ${abs(referencesDir(slug))}/`,
       `imagens do briefing: ${abs(briefingDir(slug))}/assets/ (caminhos no markdown sao relativos a briefing/)`,
-      `versoes: ${blends.map((b) => `v${b.version}`).join(', ') || 'nenhuma'}`,
+      ...(blends.length ? ['versoes:', ...blends.map(describeVersion)] : ['versoes: nenhuma']),
       ...(comments.length ? [`comentarios abertos: ${comments.length} (ler_comentarios)`] : []),
       ...(visuals.length ? ['', '# Referencias visuais (abra e olhe antes de desenhar)', '', ...visuals] : []),
       '',
@@ -343,14 +376,18 @@ tool(
 
 tool(
   'ler_blend',
-  'Le uma versao do blend: telas, componentes e partes (HTML completo), tokens, icones, notas, lista de arquivos e os avisos de coerencia.',
+  'Le o mapa de uma versao do blend: telas por grupo (com estado e quais sao novas nesta versao), componentes (nome e para que serve), partes, tokens, icones, notas, assets e os avisos de coerencia. Sem HTML: peca em arquivos o HTML do que vai ler ou mexer; componente pedido vem tambem com classes e variantes.',
   {
     ideia,
     versao,
-    incluir_html: z.boolean().optional().describe('padrao true; false devolve so a lista de telas'),
+    arquivos: z
+      .array(z.string().min(1))
+      .optional()
+      .describe('arquivos cujo HTML vem junto, relativos a versao: "login.html", "componentes/botao.html", "partes/topo.html"'),
+    incluir_html: z.boolean().optional().describe('true traz o HTML de todas as telas (menos as descartadas), componentes e partes; pesado numa versao grande'),
   },
   { readOnlyHint: true },
-  async ({ ideia, versao, incluir_html }) => {
+  async ({ ideia, versao, arquivos, incluir_html }) => {
     const slug = await vault.resolveIdea(ideia)
     const blend = await pickVersion(slug, versao)
     const [tokens, notes, files, components, parts, icons, issues, comments] = await Promise.all([
@@ -363,48 +400,60 @@ tool(
       vault.checkBlend(slug, blend.version),
       vault.listComments(slug, blend.version),
     ])
-    const screens =
-      incluir_html === false
-        ? undefined
-        : await Promise.all(
-            blend.screens.map(async (s) => ({
-              arquivo: s.file,
-              titulo: s.title,
-              html: await vault.readBlendFile(slug, blend.version, s.file),
-            })),
-          )
+    const wanted = incluir_html
+      ? [
+          ...live(blend.screens).map((s) => s.file),
+          ...components.map((c) => `componentes/${c.file}`),
+          ...parts.map((p) => `partes/${p.file}`),
+        ]
+      : (arquivos ?? [])
+    const described = new Set([
+      ...blend.screens.map((s) => s.file),
+      ...components.map((c) => `componentes/${c.file}`),
+      ...parts.map((p) => `partes/${p.file}`),
+      ...icons.map((i) => `icones/${i.file}`),
+      'tokens.json',
+      'tokens.css',
+      'componentes.css',
+      'partes.js',
+      'notas.md',
+      'blend.json',
+      'comentarios.json',
+    ])
     return {
       ...describeBlend(blend),
       notas: notes,
       tokens,
-      componentes: await Promise.all(
-        components.map(async (c) => ({
-          ...describeComponent(c),
-          ...(incluir_html === false ? {} : { html: await vault.readBlendFile(slug, blend.version, `componentes/${c.file}`) }),
-        })),
-      ),
-      partes: await Promise.all(
-        parts.map(async (p) => ({
-          ...describePart(p),
-          ...(incluir_html === false ? {} : { html: await vault.readBlendFile(slug, blend.version, `partes/${p.file}`) }),
-        })),
-      ),
+      componentes: components.map((c) => {
+        const { classes, variantes, ...brief } = describeComponent(c)
+        return wanted.includes(brief.arquivo) ? { ...brief, classes, variantes } : brief
+      }),
+      partes: parts.map(describePart),
       icones: { biblioteca: tokens.icons ?? null, variaveis: icons.map((i) => iconVar(i.name)) },
       avisos: issues.map(describeIssue),
       comentarios_abertos: comments.filter((c) => !c.resolvedAt).length,
-      arquivos: files.map((f) => f.file),
-      ...(screens ? { html: screens } : {}),
+      outros_arquivos: files.map((f) => f.file).filter((f) => !described.has(f)),
+      ...(wanted.length
+        ? {
+            html: await Promise.all(
+              wanted.map(async (file) => {
+                const html = await vault.readBlendFile(slug, blend.version, file).catch(() => null)
+                return html === null ? { arquivo: file, erro: 'nao existe nesta versao' } : { arquivo: file, html }
+              }),
+            ),
+          }
+        : {}),
     }
   },
 )
 
 tool(
   'criar_blend',
-  'Cria a proxima versao do blend. Por padrao copia a versao mais nova (tokens, componentes, telas, assets); "a_partir_de": 0 comeca do modelo: tokens, um kit de componentes (base, botao, campo, caixa, alerta, modal) e uma tela que usa so eles. Numa peca unica, o modelo e a base, a prancha, assets/peca.svg e a prancha principal.',
+  'Cria a proxima versao do blend. Por padrao copia a versao mais nova (tokens, componentes, telas, assets), menos as telas descartadas; "a_partir_de": 0 comeca do modelo: tokens, um kit de componentes (base, botao, campo, caixa, alerta, modal) e uma tela que usa so eles. Numa peca unica, o modelo e a base, a prancha, assets/peca.svg e a prancha principal.',
   {
     ideia,
     a_partir_de: z.number().int().min(0).optional().describe('versao de origem; 0 = modelo vazio'),
-    notas: z.string().optional().describe('o que esta versao muda (vai para notas.md)'),
+    notas: z.string().optional().describe('o que esta versao muda (vai para notas.md); a primeira linha, "# vN · Nome", e o nome da versao'),
     kit: z
       .boolean()
       .optional()
@@ -419,6 +468,41 @@ tool(
       kit,
     })
     return describeBlend(blend)
+  },
+)
+
+const ESTADO = { escolhida: 'chosen', descartada: 'discarded', aberta: null } as const
+
+tool(
+  'organizar_telas',
+  'Organiza as telas de uma versao: o grupo de cada uma (sem grupo, vale o comeco do <title> antes do primeiro " · ") e o estado da opcao. Escolhida marca a que o usuario quis; descartada some da lista do app, sai do verificar_blend e nao vai para a proxima versao (o arquivo fica nesta); aberta tira o estado.',
+  {
+    ideia,
+    versao,
+    telas: z
+      .array(
+        z.object({
+          arquivo: z.string().min(1),
+          grupo: z.string().optional().describe('"" volta ao grupo do <title>'),
+          estado: z.enum(['escolhida', 'descartada', 'aberta']).optional(),
+        }),
+      )
+      .min(1),
+  },
+  { readOnlyHint: false, idempotentHint: true },
+  async ({ ideia, versao, telas }) => {
+    const slug = await vault.resolveIdea(ideia)
+    const blend = await pickVersion(slug, versao)
+    const saved = await vault.organizeScreens(
+      slug,
+      blend.version,
+      telas.map((t) => ({
+        file: t.arquivo,
+        ...(t.grupo !== undefined ? { group: t.grupo || null } : {}),
+        ...(t.estado ? { status: ESTADO[t.estado] } : {}),
+      })),
+    )
+    return { versao: saved.version, ...describeScreens(saved.screens) }
   },
 )
 

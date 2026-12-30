@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use mocha_core::blend::device::Device;
 use mocha_core::{Error, Result};
 use serde_json::{Value, json};
 
+use super::Chrome;
+use super::act;
 use super::page::Page;
 use super::pipe::Pipe;
 
@@ -18,6 +19,7 @@ pub enum Press {
 }
 
 pub struct Live {
+    chrome: Chrome,
     page: Arc<Page>,
 }
 
@@ -26,13 +28,43 @@ pub struct Frames {
 }
 
 impl Live {
-    pub(super) fn open(pipe: Arc<Pipe>, url: &str, device: Device) -> Result<(Self, Frames)> {
-        let page = Arc::new(Page::open(pipe, url, device)?);
-        page.send(
+    pub(super) fn open(
+        chrome: Chrome,
+        pipe: Arc<Pipe>,
+        url: &str,
+        size: (u32, u32),
+    ) -> Result<(Self, Frames)> {
+        let page = Arc::new(Page::prepared(pipe, url, size, None)?);
+        let live = Self {
+            chrome,
+            page: page.clone(),
+        };
+        live.resume()?;
+        Ok((live, Frames { page }))
+    }
+
+    pub fn resume(&self) -> Result<()> {
+        self.page
+            .tell("Page.setWebLifecycleState", json!({ "state": "active" }))?;
+        self.page.tell(
             "Page.startScreencast",
             json!({ "format": "jpeg", "quality": QUALITY }),
-        )?;
-        Ok((Self { page: page.clone() }, Frames { page }))
+        )
+    }
+
+    pub fn pause(&self) -> Result<()> {
+        self.page.tell("Page.stopScreencast", json!({}))?;
+        self.page
+            .tell("Page.setWebLifecycleState", json!({ "state": "frozen" }))
+    }
+
+    pub fn resize(&self, size: (u32, u32)) -> Result<()> {
+        self.page.resize(size)
+    }
+
+    pub fn key(&self, name: &str) -> Result<()> {
+        let mut strokes = act::strokes(name).into_iter().flatten();
+        strokes.try_for_each(|stroke| self.page.tell("Input.dispatchKeyEvent", stroke))
     }
 
     pub fn hover(&self, x: f64, y: f64) -> Result<()> {
@@ -63,7 +95,14 @@ impl Live {
     }
 
     fn mouse(&self, params: Value) -> Result<()> {
+        self.chrome.touch();
         self.page.tell("Input.dispatchMouseEvent", params)
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        self.page.shut();
     }
 }
 

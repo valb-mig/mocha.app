@@ -36,7 +36,7 @@ pub fn shoot(pipe: Arc<Pipe>, url: &str, device: Device, take: &Take) -> Result<
     } else {
         HOLD.to_owned()
     };
-    let page = Page::prepared(pipe.clone(), url, device, Some(&script))?;
+    let page = Page::prepared(pipe.clone(), url, device.size(), Some(&script))?;
     if let Some(act) = take.after {
         act::settle(&page)?;
         page.evaluate("window.__mocha.hold(true)")?;

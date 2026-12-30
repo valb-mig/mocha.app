@@ -20,9 +20,13 @@ base64 = "0.22"
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "string"] }
 icu_collator = "2"
 icu_normalizer = "2"
+gpui-kit = "=1.1.0"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 jiff = { version = "0.2", default-features = false, features = ["std"] }
+notify = "8"
 percent-encoding = "2"
 regex = "1"
+smallvec = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"

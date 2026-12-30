@@ -28,7 +28,7 @@ pub use live::{Frames, Live, Press};
 pub use page::Shot;
 
 const IDLE: Duration = Duration::from_secs(120);
-const FLAGS: [&str; 8] = [
+const FLAGS: [&str; 10] = [
     "--headless=new",
     "--remote-debugging-pipe",
     "--no-first-run",
@@ -36,6 +36,8 @@ const FLAGS: [&str; 8] = [
     "--disable-gpu",
     "--hide-scrollbars",
     "--mute-audio",
+    "--password-store=basic",
+    "--use-mock-keychain",
     "about:blank",
 ];
 
@@ -74,8 +76,25 @@ impl Chrome {
         draw::raster(self.pipe()?, svg)
     }
 
-    pub fn live(&self, url: &str, device: Device) -> Result<(Live, Frames)> {
-        Live::open(self.pipe()?, url, device)
+    pub fn live(&self, url: &str, size: (u32, u32)) -> Result<(Live, Frames)> {
+        Live::open(self.clone(), self.pipe()?, url, size)
+    }
+
+    pub fn cover(&self, url: &str, device: Device, width: u32) -> Result<Vec<u8>> {
+        let page = Page::open(self.pipe()?, url, device)?;
+        act::settle(&page)?;
+        page.cover(width)
+    }
+
+    fn touch(&self) {
+        if let Some(open) = self
+            .slot
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+        {
+            open.used = Instant::now();
+        }
     }
 
     pub fn close(&self) {

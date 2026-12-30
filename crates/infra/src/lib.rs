@@ -1,7 +1,10 @@
 pub mod chrome;
+pub mod cover;
 pub mod disk;
+pub mod frame;
 pub mod ico;
 pub mod mcp;
 pub mod os;
 mod rpc;
+pub mod watch;
 pub mod web;

@@ -41,7 +41,7 @@ fn a_page_is_seen_and_measured() {
 fn a_live_page_answers_to_the_pointer() {
     let (file, url) = page("live", BUTTON);
     let chrome = Chrome::default();
-    let (live, frames) = chrome.live(url.as_str(), Device::Mobile).unwrap();
+    let (live, frames) = chrome.live(url.as_str(), (390, 844)).unwrap();
 
     let before = frames.next().unwrap();
     assert!(before.starts_with(&[0xff, 0xd8]));

@@ -7,3 +7,5 @@ mod windows;
 pub use unix::*;
 #[cfg(windows)]
 pub use windows::*;
+
+pub const APART: &str = "MOCHA_APART";

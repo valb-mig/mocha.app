@@ -1,5 +1,7 @@
 use std::env;
+use std::ffi::OsString;
 use std::io::{self, PipeReader, PipeWriter};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
@@ -12,6 +14,8 @@ pub const BROWSERS: [&str; 7] = [
     "brave",
     "microsoft-edge",
 ];
+
+use super::APART;
 
 const WRAP: &str = r#"profile=$1; shift
 "$@" 3<&0 4>&1 </dev/null >/dev/null 2>&1
@@ -48,4 +52,31 @@ pub fn launch(
         .stderr(Stdio::null())
         .spawn()?;
     Ok((child, reader, writer))
+}
+
+pub fn data() -> PathBuf {
+    folder("XDG_DATA_HOME", ".local/share")
+}
+
+pub fn cache() -> PathBuf {
+    folder("XDG_CACHE_HOME", ".cache")
+}
+
+fn folder(name: &str, usual: &str) -> PathBuf {
+    let given = env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute());
+    given.unwrap_or_else(|| env::home_dir().unwrap_or_default().join(usual))
+}
+
+pub fn apart(args: &[OsString]) -> io::Result<()> {
+    Command::new(env::current_exe()?)
+        .args(args)
+        .env(APART, "1")
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(drop)
 }

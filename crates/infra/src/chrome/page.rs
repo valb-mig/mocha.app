@@ -2,6 +2,8 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use mocha_core::blend::device::Device;
 use mocha_core::{Error, Result};
 use serde_json::{Value, json};
@@ -39,16 +41,16 @@ pub struct Clip {
 
 impl Page {
     pub fn open(pipe: Arc<Pipe>, url: &str, device: Device) -> Result<Self> {
-        Self::prepared(pipe, url, device, None)
+        Self::prepared(pipe, url, device.size(), None)
     }
 
     pub fn prepared(
         pipe: Arc<Pipe>,
         url: &str,
-        device: Device,
+        size: (u32, u32),
         script: Option<&str>,
     ) -> Result<Self> {
-        let page = Self::blank(pipe, device.size())?;
+        let page = Self::blank(pipe, size)?;
         page.send("Page.enable", json!({}))?;
         page.send("Runtime.enable", json!({}))?;
         if let Some(source) = script {
@@ -78,12 +80,34 @@ impl Page {
             events,
             errors: Mutex::default(),
         };
-        let (width, height) = size;
-        page.send(
-            "Emulation.setDeviceMetricsOverride",
-            json!({ "width": width, "height": height, "deviceScaleFactor": 1, "mobile": false }),
-        )?;
+        page.resize(size)?;
         Ok(page)
+    }
+
+    pub fn resize(&self, (width, height): (u32, u32)) -> Result<()> {
+        let size =
+            json!({ "width": width, "height": height, "deviceScaleFactor": 1, "mobile": false });
+        self.send("Emulation.setDeviceMetricsOverride", size)
+            .map(drop)
+    }
+
+    pub fn cover(&self, width: u32) -> Result<Vec<u8>> {
+        let (full, height) = self.size;
+        let scale = f64::from(width) / f64::from(full);
+        let clip = json!({ "x": 0, "y": 0, "width": full, "height": height, "scale": scale });
+        let jpeg = self.capture(json!({ "format": "jpeg", "quality": 82, "clip": clip }))?;
+        STANDARD
+            .decode(jpeg)
+            .map_err(|error| Error(error.to_string()))
+    }
+
+    pub fn shut(&self) {
+        self.pipe.forget(&self.session);
+        let _ = self.pipe.tell(
+            None,
+            "Target.closeTarget",
+            json!({ "targetId": self.target }),
+        );
     }
 
     pub fn fill(&self, html: &str) -> Result<()> {
@@ -215,12 +239,7 @@ impl Page {
 
 impl Drop for Page {
     fn drop(&mut self) {
-        self.pipe.forget(&self.session);
-        let _ = self.pipe.send(
-            None,
-            "Target.closeTarget",
-            json!({ "targetId": self.target }),
-        );
+        self.shut();
     }
 }
 

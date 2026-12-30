@@ -285,22 +285,30 @@ fn dragged(page: &Page, kind: &str, spot: Spot, data: &Value) -> Result<()> {
 }
 
 fn key(page: &Page, name: &str) -> Result<String> {
-    let known = KEYS.iter().find(|(key, ..)| key.eq_ignore_ascii_case(name));
-    let (key, text, code) = *known.ok_or_else(|| {
+    let strokes = strokes(name).ok_or_else(|| {
         let all = KEYS.map(|(key, ..)| key).join(", ");
         Error(format!(
             "tecla desconhecida: {name}. Há: {all}. Para texto, use digitar"
         ))
     })?;
+    let told = format!("apertou {}", strokes[0]["code"].as_str().unwrap_or(name));
+    for stroke in strokes {
+        page.send("Input.dispatchKeyEvent", stroke)?;
+    }
+    Ok(told)
+}
+
+pub fn strokes(name: &str) -> Option<[Value; 2]> {
+    let known = KEYS.iter().find(|(key, ..)| key.eq_ignore_ascii_case(name));
+    let (key, text, code) = *known?;
     let spelled = if key == "Space" { " " } else { key };
     let base = json!({ "key": spelled, "code": key, "windowsVirtualKeyCode": code });
-    for kind in ["keyDown", "keyUp"] {
-        let mut params = base.clone();
-        params["type"] = kind.into();
+    Some(["keyDown", "keyUp"].map(|kind| {
+        let mut stroke = base.clone();
+        stroke["type"] = kind.into();
         if kind == "keyDown" && !text.is_empty() {
-            params["text"] = text.into();
+            stroke["text"] = text.into();
         }
-        page.send("Input.dispatchKeyEvent", params)?;
-    }
-    Ok(format!("apertou {key}"))
+        stroke
+    }))
 }

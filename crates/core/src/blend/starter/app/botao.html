@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Botão</title>
+  <meta name="description" content="Ação. Um primário por área; fantasma para ações discretas.">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../componentes.css">
+  <style data-componente>
+    .botao {
+      display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+      height: 40px; padding: 0 var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+      background: var(--color-surface); color: var(--color-text); font: 500 14px var(--font-body); cursor: pointer;
+      transition: background 150ms, border-color 150ms;
+    }
+    .botao:hover { border-color: var(--color-muted); }
+    .botao--primario { border-color: transparent; background: var(--color-primary); color: var(--color-on-primary); }
+    .botao--primario:hover { border-color: transparent; filter: brightness(1.08); }
+    .botao--fantasma { border-color: transparent; background: transparent; }
+    .botao--fantasma:hover { border-color: transparent; background: var(--color-surface); }
+    .botao:disabled { opacity: 0.45; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <section data-variante="Primário"><button class="botao botao--primario">Salvar</button></section>
+  <section data-variante="Secundário"><button class="botao">Cancelar</button></section>
+  <section data-variante="Fantasma"><button class="botao botao--fantasma">Ver mais</button></section>
+  <section data-variante="Desabilitado"><button class="botao botao--primario" disabled>Salvar</button></section>
+</body>
+</html>

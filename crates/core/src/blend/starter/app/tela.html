@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{nome}}</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="componentes.css">
+  <style>
+    /* So layout: cor, fonte e borda vem dos componentes. */
+    .pagina { display: flex; flex-direction: column; gap: var(--space-6); max-width: 960px; margin: 0 auto; padding: var(--space-8) var(--space-6); }
+    .topo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4); }
+    .acoes { display: flex; gap: var(--space-2); }
+    .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-4); }
+  </style>
+</head>
+<body>
+  <main class="pagina">
+    <header class="topo">
+      <div>
+        <h1>{{nome}}</h1>
+        <p class="texto-suave">Primeira versão. Descreva as telas no briefing e peça a um agente para montar o blend.</p>
+      </div>
+      <div class="acoes">
+        <button class="botao botao--fantasma">Secundário</button>
+        <button class="botao botao--primario">Principal</button>
+      </div>
+    </header>
+    <div class="alerta"><span class="alerta__titulo">Componentes primeiro</span>Cada peça visual mora em componentes/; esta tela só arruma.</div>
+    <div class="grade">
+      <section class="caixa">
+        <h2 class="caixa__titulo">Caixa</h2>
+        <label class="campo"><span class="campo__rotulo">Campo</span><input class="campo__entrada" placeholder="Digite aqui"></label>
+        <div class="caixa__acoes"><button class="botao botao--fantasma">Cancelar</button><button class="botao botao--primario">Salvar</button></div>
+      </section>
+      <section class="caixa">
+        <h2 class="caixa__titulo">Outra caixa</h2>
+        <p class="texto-suave">Telas montam a página juntando componentes; o que faltar vira componente novo.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

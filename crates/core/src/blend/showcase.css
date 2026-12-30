@@ -1,0 +1,4 @@
+/* Vitrine: so vale nos arquivos de componentes/, que mostram cada variante num <section data-variante>. */
+body:has(> [data-variante]) { display: flex; flex-direction: column; gap: 32px; margin: 0; padding: 32px 40px 48px; min-height: 100vh; box-sizing: border-box; }
+[data-variante] { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-top: 30px; border-top: 1px dashed color-mix(in srgb, currentColor 22%, transparent); }
+[data-variante]::before { content: attr(data-variante); position: absolute; top: 9px; left: 0; font: 500 11px/1 ui-monospace, monospace; letter-spacing: 0.04em; opacity: 0.55; }

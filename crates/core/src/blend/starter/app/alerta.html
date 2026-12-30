@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Alerta</title>
+  <meta name="description" content="Mensagem na página: informação, sucesso ou erro. Curta, com o que fazer.">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../componentes.css">
+  <style data-componente>
+    .alerta {
+      display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4);
+      border: 1px solid var(--color-border); border-left: 3px solid var(--color-primary); border-radius: var(--radius-sm);
+      background: var(--color-surface); font-size: 14px;
+    }
+    .alerta__titulo { font-weight: 600; }
+    .alerta--sucesso { border-left-color: var(--color-success); }
+    .alerta--erro { border-left-color: var(--color-danger); }
+  </style>
+</head>
+<body>
+  <section data-variante="Informação"><div class="alerta"><span class="alerta__titulo">Novidade</span>A agenda agora mostra feriados.</div></section>
+  <section data-variante="Sucesso"><div class="alerta alerta--sucesso"><span class="alerta__titulo">Salvo</span>As mudanças já estão valendo.</div></section>
+  <section data-variante="Erro"><div class="alerta alerta--erro"><span class="alerta__titulo">Não deu para salvar</span>Confira sua conexão e tente de novo.</div></section>
+</body>
+</html>

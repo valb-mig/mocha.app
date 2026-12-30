@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Prancha</title>
+  <meta name="description" content="Apresenta a peça: grande no centro, sobre o fundo escuro ou claro, com uma legenda curta embaixo.">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../componentes.css">
+  <style data-componente>
+    .prancha {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-6);
+      min-height: 100vh; padding: var(--space-8); background: var(--color-bg); color: var(--color-text);
+    }
+    .prancha--clara { background: var(--color-text); color: var(--color-bg); }
+    .prancha__peca { width: min(420px, 60vw); height: auto; }
+    .prancha__legenda { max-width: 480px; color: var(--color-muted); font-size: 14px; text-align: center; }
+    .prancha--clara .prancha__legenda { color: var(--color-border); }
+  </style>
+</head>
+<body>
+  <section data-variante="Escura">
+    <div class="prancha" style="min-height: 200px; width: 100%"><p class="prancha__legenda">A peça vai aqui, grande.</p></div>
+  </section>
+  <section data-variante="Clara">
+    <div class="prancha prancha--clara" style="min-height: 200px; width: 100%"><p class="prancha__legenda">A mesma peça no fundo claro.</p></div>
+  </section>
+</body>
+</html>

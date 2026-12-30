@@ -1,0 +1,75 @@
+mod blends;
+mod board;
+mod checks;
+mod comments;
+mod ideas;
+mod search;
+mod topics;
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use crate::store::{Entry, Store};
+use crate::{Result, path};
+
+pub use blends::{Change, Origin};
+pub use board::Added;
+
+#[derive(Clone)]
+pub struct Vault {
+    store: Arc<dyn Store>,
+}
+
+struct Page {
+    name: String,
+    text: String,
+}
+
+impl Vault {
+    pub fn open(store: Arc<dyn Store>) -> Result<Self> {
+        store.mkdir(path::IDEAS)?;
+        Ok(Self { store })
+    }
+
+    fn json<T: DeserializeOwned>(&self, path: &str) -> Option<T> {
+        serde_json::from_str(&self.store.read(path).ok()?).ok()
+    }
+
+    fn save(&self, path: &str, value: &impl Serialize) -> Result<()> {
+        let mut text = serde_json::to_string_pretty(value)?;
+        text.push('\n');
+        self.store.write(path, text.as_bytes())
+    }
+
+    fn refresh(&self, path: &str, text: &str) -> Result<()> {
+        if self.store.read(path).is_ok_and(|current| current == text) {
+            return Ok(());
+        }
+        self.store.write(path, text.as_bytes())
+    }
+
+    fn taken(&self, path: &str) -> Result<HashSet<String>> {
+        Ok(self
+            .store
+            .list(path)?
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect())
+    }
+
+    fn pages(&self, dir: &str, ext: &str) -> Result<Vec<Page>> {
+        let entries = self.store.list(dir)?.into_iter();
+        let wanted = entries.filter(|entry| !entry.dir && path::ext(&entry.name) == ext);
+        let read = |entry: Entry| {
+            let text = self.store.read(&path::join(&[dir, &entry.name]))?;
+            Ok(Page {
+                name: entry.name,
+                text,
+            })
+        };
+        wanted.map(read).collect()
+    }
+}

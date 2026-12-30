@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Campo</title>
+  <meta name="description" content="Entrada de texto com rótulo, ajuda e estado de erro.">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../componentes.css">
+  <style data-componente>
+    .campo { display: flex; flex-direction: column; gap: var(--space-1); width: 100%; }
+    .campo__rotulo { color: var(--color-text); font-size: 13px; font-weight: 500; }
+    .campo__entrada {
+      height: 40px; padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+      outline: none; background: var(--color-bg); color: var(--color-text); font: 15px var(--font-body);
+    }
+    .campo__entrada:focus { border-color: var(--color-primary); }
+    .campo__ajuda { color: var(--color-muted); font-size: 13px; }
+    .campo--erro .campo__entrada { border-color: var(--color-danger); }
+    .campo--erro .campo__ajuda { color: var(--color-danger); }
+  </style>
+</head>
+<body>
+  <section data-variante="Padrão">
+    <label class="campo"><span class="campo__rotulo">Nome</span><input class="campo__entrada" placeholder="Seu nome"></label>
+  </section>
+  <section data-variante="Com ajuda">
+    <label class="campo"><span class="campo__rotulo">E-mail</span><input class="campo__entrada" value="ana@exemplo.com"><span class="campo__ajuda">Só para avisos.</span></label>
+  </section>
+  <section data-variante="Erro">
+    <label class="campo campo--erro"><span class="campo__rotulo">Senha</span><input class="campo__entrada" type="password" value="123"><span class="campo__ajuda">Use 8 caracteres ou mais.</span></label>
+  </section>
+</body>
+</html>

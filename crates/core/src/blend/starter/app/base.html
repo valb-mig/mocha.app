@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Base</title>
+  <meta name="description" content="Fundo, texto e títulos da página. Vale para todas as telas.">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../componentes.css">
+  <style data-componente>
+    /* Tema da pagina: barras de rolagem e controles nativos seguem. */
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--color-bg); color: var(--color-text); font: 15px/1.5 var(--font-body); }
+    h1, h2, h3 { margin: 0; font-family: var(--font-heading); font-weight: 600; line-height: 1.15; }
+    h1 { font-size: 40px; }
+    h2 { font-size: 26px; }
+    h3 { font-size: 19px; }
+    p { margin: 0; }
+    a { color: var(--color-primary); }
+    .texto-suave { color: var(--color-muted); }
+  </style>
+</head>
+<body>
+  <section data-variante="Títulos">
+    <h1>Título da tela</h1>
+    <h2>Seção</h2>
+    <h3>Subseção</h3>
+  </section>
+  <section data-variante="Texto">
+    <p>Texto corrido da interface, com <a href="#">um link</a>.</p>
+    <p class="texto-suave">Texto de apoio, mais apagado.</p>
+  </section>
+</body>
+</html>

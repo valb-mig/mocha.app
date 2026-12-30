@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Caixa</title>
+  <meta name="description" content="Agrupa conteúdo relacionado numa superfície. Ações no rodapé, à direita.">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../componentes.css">
+  <style data-componente>
+    .caixa {
+      display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-6);
+      border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface);
+      box-shadow: var(--shadow-card);
+    }
+    .caixa__titulo { font: 600 19px/1.2 var(--font-heading); }
+    .caixa__acoes { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+  </style>
+</head>
+<body>
+  <section data-variante="Simples">
+    <div class="caixa"><h3 class="caixa__titulo">Resumo</h3><p class="texto-suave">Três pedidos hoje, um esperando.</p></div>
+  </section>
+  <section data-variante="Com ações">
+    <div class="caixa">
+      <h3 class="caixa__titulo">Excluir projeto</h3>
+      <p class="texto-suave">Os arquivos vão para a lixeira.</p>
+      <div class="caixa__acoes"><button class="botao botao--fantasma">Cancelar</button><button class="botao botao--primario">Excluir</button></div>
+    </div>
+  </section>
+</body>
+</html>

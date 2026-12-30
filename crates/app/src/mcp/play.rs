@@ -4,8 +4,8 @@ use mocha_infra::mcp;
 use serde_json::{Value, json};
 
 use super::input;
-use crate::desk::Desk;
 use crate::report::{self, put};
+use mocha::desk::Desk;
 
 const FRAMES: u32 = 6;
 const MOST: usize = 12;

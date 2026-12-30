@@ -2,7 +2,7 @@ use mocha_core::board::Reference;
 use mocha_core::path;
 use serde_json::{Value, json};
 
-use crate::desk::Desk;
+use mocha::desk::Desk;
 
 use super::put;
 

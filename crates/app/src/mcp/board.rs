@@ -5,8 +5,8 @@ use mocha_core::{Error, Result, path};
 use serde_json::{Value, json};
 
 use super::input;
-use crate::desk::Desk;
 use crate::report::{self, put};
+use mocha::desk::Desk;
 
 pub fn add(desk: &Desk, given: &Value) -> Result<Value> {
     let given: input::NewReference = input::parse(given)?;

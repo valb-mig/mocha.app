@@ -111,3 +111,11 @@
 **Decisão.** A janela, em GPUI Kit como o about, tem home, ideia e tela, e a trilha do cabeçalho leva de um ao outro. Só dentro de uma tela, ou de uma página da ideia, existe lateral. A busca (Ctrl K) começa pelo que é do lugar. Os projetos saem dos nomes ("corvo — janela de git"), sem campo novo no vault. As listas mostram prints pequenos guardados em cache e só a tela aberta fica viva, pausada quando o ponteiro sai dela.
 
 **Consequências.** A janela nova ainda não edita o briefing, não marca comentários, não junta referências e não tem instalador: o app antigo continua instalado até ela cobrir isso.
+
+## ADR-015: Dois executáveis
+
+**Contexto.** O ADR-010 pôs terminal e MCP no mesmo binário. Com a janela junto, cada servidor MCP passou de 3 MB para 11 MB parado, porque carrega o GPUI e as bibliotecas gráficas, e o about mantém uns 20 abertos. No Windows, um executável só ou abre um terminal atrás da janela ou não escreve no terminal.
+
+**Decisão.** `mocha` é o terminal e o MCP; `mocha-window` é a janela. `mocha` sem comando e `mocha abrir` chamam o `mocha-window` que está na mesma pasta.
+
+**Consequências.** O instalador leva os dois juntos. O uso continua um comando só.

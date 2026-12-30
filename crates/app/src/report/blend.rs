@@ -6,7 +6,7 @@ use mocha_core::blend::{Blend, Screen, Status, screen};
 use mocha_core::{Result, path};
 use serde_json::{Value, json};
 
-use crate::desk::Desk;
+use mocha::desk::Desk;
 
 use super::{list, merge, put};
 

@@ -1,7 +1,8 @@
 export PATH := home_directory() / ".cargo/bin:" + env("PATH")
 
 dev *args:
-    cargo run -p mocha -- {{args}}
+    cargo build -p mocha
+    target/debug/mocha {{args}}
 
 check:
     cargo fmt --check

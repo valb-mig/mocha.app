@@ -3,8 +3,8 @@ use mocha_core::{Error, Result, path};
 use serde_json::{Value, json};
 
 use super::input;
-use crate::desk::Desk;
 use crate::report::{self, merge, put};
+use mocha::desk::Desk;
 
 fn pick(desk: &Desk, idea: &str, version: Option<u32>) -> Result<(String, u32)> {
     let slug = desk.vault.find(idea)?;

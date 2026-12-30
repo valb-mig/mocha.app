@@ -3,8 +3,8 @@ use mocha_core::{Result, path};
 use serde_json::{Value, json};
 
 use super::input;
-use crate::desk::Desk;
 use crate::report;
+use mocha::desk::Desk;
 
 const MOST: usize = 10;
 

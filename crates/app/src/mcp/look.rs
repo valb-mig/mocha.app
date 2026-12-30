@@ -7,8 +7,8 @@ use mocha_infra::mcp;
 use serde_json::{Value, json};
 
 use super::input::{self, Subject};
-use crate::desk::Desk;
 use crate::report::{merge, put};
+use mocha::desk::Desk;
 
 pub fn guide(_: &Desk, given: &Value) -> Result<Value> {
     let given: input::Guide = input::parse(given)?;

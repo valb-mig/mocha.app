@@ -11,7 +11,7 @@ use mocha_core::Result;
 use mocha_infra::mcp::{self, Answer, Host, Said};
 use serde_json::Value;
 
-use crate::desk::Desk;
+use mocha::desk::Desk;
 
 const TOOLS: &str = include_str!("tools.json");
 const BRIEF: &str = include_str!("guide/brief.md");

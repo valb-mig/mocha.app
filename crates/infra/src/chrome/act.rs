@@ -15,6 +15,7 @@ const REACH: &str = include_str!("reach.js");
 const TICK: Duration = Duration::from_millis(16);
 const LIFT: Duration = Duration::from_millis(120);
 const MOVES: u32 = 14;
+const OFF_CENTER: f64 = 3.0;
 const LONGEST: u64 = 5000;
 const SETTLED: &str = "Promise.race([
   new Promise((done) => setTimeout(done, 1500)),
@@ -227,6 +228,22 @@ fn drag(page: &Page, from: &str, goal: &Goal) -> Result<String> {
                 dragged(page, "dragOver", spot, data)?;
                 thread::sleep(TICK);
             }
+        }
+    }
+    if carried.is_none() {
+        let off = if matches!(goal, Goal::On(_)) {
+            OFF_CENTER
+        } else {
+            0.0
+        };
+        for nudge in [1.0, off] {
+            let spot = Spot {
+                x: end.x + nudge,
+                y: end.y + nudge,
+                ..end
+            };
+            mouse(page, "mouseMoved", spot, true)?;
+            thread::sleep(LIFT);
         }
     }
     if let Some(data) = &carried {

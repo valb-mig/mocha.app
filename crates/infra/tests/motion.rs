@@ -170,3 +170,49 @@ fn a_form_is_used_and_its_errors_are_told() {
     );
     chrome.close();
 }
+
+#[test]
+fn the_ready_pieces_work_by_their_attributes() {
+    let page = Page::new(
+        "pieces",
+        &format!(
+            "<style>.l {{ float: left; width: 150px; min-height: 60px }} .l div {{ height: 40px }}</style><script>{}</script>
+<button data-abre='#caixa' data-avisa='#salvo'>Abrir</button><dialog id=caixa><button data-fecha>Pronto</button></dialog>
+<p id=salvo hidden>Salvo</p>
+<div data-abas><button data-aba='#a'>A</button><button data-aba='#b'>B</button></div><p id=a>um</p><p id=b hidden>dois</p>
+<div class=l id=x data-ordenar=t><div>Um</div><div>Dois</div></div><div class=l id=y data-ordenar=t><div>Tres</div></div>
+<script>addEventListener('ordenou', (e) => console.error('em ' + e.detail.para.id + ' ' + e.detail.posicao))
+const diz = () => console.error([caixa.open, salvo.hidden, a.hidden, b.hidden].join())</script><i onclick='diz()'>diz</i>",
+            mocha_core::blend::pieces::script()
+        ),
+    );
+    let chrome = Chrome::default();
+    let click = |target: &str| Act::Click(target.into());
+    let acts = [
+        click("Abrir"),
+        click("Pronto"),
+        click("B"),
+        click("diz"),
+        Act::Drag("Um".into(), Goal::On("Tres".into())),
+        Act::Drag("Um".into(), Goal::On("Dois".into())),
+    ];
+    let play = chrome.play(page.url(), Device::Mobile, &acts).unwrap();
+    assert_eq!(
+        play.errors[0], "false,false,true,false",
+        "{:?}",
+        play.errors
+    );
+    assert!(
+        play.errors[1].starts_with("em y "),
+        "{:?} {:?}",
+        play.errors,
+        play.steps
+    );
+    assert!(
+        play.errors[2].starts_with("em x "),
+        "{:?} {:?}",
+        play.errors,
+        play.steps
+    );
+    chrome.close();
+}

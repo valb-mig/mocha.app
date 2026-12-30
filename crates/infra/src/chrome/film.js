@@ -48,8 +48,15 @@
         : { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
     }
   }
+  const whole = new Map()
+  for (const { animation, told } of seen) {
+    const { muda, ...rest } = told
+    const known = whole.get(animation.effect.target)?.find((one) => one.key === JSON.stringify(rest))
+    if (known) known.told.muda = [...new Set([...known.told.muda, ...muda])]
+    else whole.set(animation.effect.target, [...(whole.get(animation.effect.target) ?? []), { key: JSON.stringify(rest), told }])
+  }
   const groups = new Map()
-  for (const { told } of seen.sort((a, b) => a.told.comeca - b.told.comeca)) {
+  for (const { told } of [...whole.values()].flat().sort((a, b) => a.told.comeca - b.told.comeca)) {
     const { comeca, ...same } = told
     const key = JSON.stringify(same)
     const group = groups.get(key)

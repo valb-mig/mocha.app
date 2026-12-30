@@ -9,7 +9,7 @@ Pin do Pinterest chega no tamanho original, não na miniatura do feed. Imagem qu
 
 ## Como funciona
 
-A extensão não fala com o app: ela fala com uma ponte, um script Node que o navegador roda por *native messaging* a cada envio e que escreve direto no vault pelo `@mocha/core`, como o MCP. Por isso funciona com o app fechado, e o app aberto mostra a imagem nova na hora, pelo watcher.
+A extensão não fala com o app: ela fala com uma ponte, que o navegador roda por *native messaging* a cada envio e que escreve direto no vault, como o MCP. O binário `mocha` em Rust é a ponte quando um navegador o chama; o instalador atual ainda põe o script Node. Por isso funciona com o app fechado, e o app aberto mostra a imagem nova na hora, pelo watcher.
 
 Só a extensão do mocha pode chamar a ponte: o manifesto dela lista o ID da extensão (no Chrome, fixado pela `key` do `manifest.json`; no Firefox e no Zen, `extension@mocha.app`).
 

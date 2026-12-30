@@ -1,3 +1,4 @@
+pub mod bridge;
 pub mod chrome;
 pub mod cover;
 pub mod disk;

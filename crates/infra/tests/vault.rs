@@ -274,3 +274,48 @@ fn a_topic_is_written_renamed_and_thrown_away() {
         "assets/foto-1-2.png"
     );
 }
+
+#[test]
+fn the_board_is_noted_sorted_and_cleaned() {
+    let room = Room::new("tidy");
+    let vault = &room.vault;
+    let slug = vault.create("Loja", Kind::App).unwrap().slug;
+    let add = |name: &str, data: u8, folder: &str| {
+        let image = Image {
+            name: name.into(),
+            data: vec![data],
+            link: None,
+        };
+        vault
+            .add_image(&slug, image, folder, None)
+            .unwrap()
+            .reference
+            .id
+    };
+    let (loose, inside) = (add("a.png", 1, ""), add("b.png", 2, "Cores"));
+    vault.note_reference(&slug, &inside, " o azul ").unwrap();
+    assert_eq!(
+        vault.rename_folder(&slug, "cores", "Paleta").unwrap(),
+        "Paleta"
+    );
+    let kept = vault.references(&slug, "Paleta").unwrap();
+    assert_eq!(kept[0].note.as_deref(), Some("o azul"));
+    vault.note_reference(&slug, "Paleta/b.png", "").unwrap();
+    assert!(
+        !room
+            .root
+            .join("ideias/loja/referencias/Paleta/referencias.json")
+            .exists()
+    );
+    assert_eq!(vault.new_folder(&slug, "Paleta").unwrap(), "Paleta 2");
+    vault.trash_reference(&slug, &loose).unwrap();
+    vault.trash_folder(&slug, "Paleta").unwrap();
+    assert!(vault.board(&slug).unwrap().is_empty());
+    assert!(vault.trash_reference(&slug, "../loja.json").is_err());
+    let bins: Vec<_> = fs::read_dir(room.root.join(".lixeira"))
+        .unwrap()
+        .flatten()
+        .collect();
+    let found = |rest: &str| bins.iter().any(|bin| bin.path().join(rest).exists());
+    assert!(found("referencias/a.png") && found("referencias/Paleta/b.png"));
+}

@@ -11,6 +11,13 @@ use super::page::Page;
 use super::pipe::Pipe;
 
 const QUALITY: u8 = 85;
+const FINISHED: &str = "Promise.race([
+  new Promise((done) => setTimeout(done, 15000)),
+  new Promise((done) => setTimeout(done, 300)).then(() =>
+    Promise.allSettled(document.getAnimations()
+      .filter((one) => one.playState === 'running' && one.effect.getComputedTiming().endTime !== Infinity)
+      .map((one) => one.finished))),
+]).then(() => true)";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
@@ -56,6 +63,10 @@ impl Live {
         self.page.tell("Page.stopScreencast", json!({}))?;
         self.page
             .tell("Page.setWebLifecycleState", json!({ "state": "frozen" }))
+    }
+
+    pub fn finish(&self) -> Result<()> {
+        self.page.evaluate(FINISHED).map(drop)
     }
 
     pub fn resize(&self, size: (u32, u32)) -> Result<()> {

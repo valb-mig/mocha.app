@@ -31,6 +31,7 @@ pub struct Stage {
     focus: FocusHandle,
     opening: Option<Task<()>>,
     fitting: Option<Task<()>>,
+    resting: Option<Task<()>>,
 }
 
 impl Stage {
@@ -48,6 +49,7 @@ impl Stage {
             focus: cx.focus_handle(),
             opening: None,
             fitting: None,
+            resting: None,
         }
     }
 
@@ -74,7 +76,13 @@ impl Stage {
             Ok((live, frames)) => {
                 let live = Arc::new(live);
                 let kept = live.clone();
-                if stage.update(cx, |stage, _| stage.live = Some(kept)).is_ok() {
+                let ready = stage.update(cx, |stage, cx| {
+                    stage.live = Some(kept);
+                    if !stage.over {
+                        stage.rest(cx);
+                    }
+                });
+                if ready.is_ok() {
                     follow(frames, stage, cx).await;
                 }
             }
@@ -91,7 +99,10 @@ impl Stage {
     }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {
-        self.act(Live::reload, cx);
+        self.act(|live| live.resume().and_then(|()| live.reload()), cx);
+        if !self.over {
+            self.rest(cx);
+        }
     }
 
     fn fit(&mut self, cx: &mut Context<Self>) {
@@ -128,7 +139,30 @@ impl Stage {
 
     fn hovered(&mut self, over: bool, cx: &mut Context<Self>) {
         self.over = over;
-        self.act(|live| if over { live.resume() } else { live.pause() }, cx);
+        if over {
+            self.resting = None;
+            self.act(Live::resume, cx);
+        } else {
+            self.rest(cx);
+        }
+    }
+
+    fn rest(&mut self, cx: &mut Context<Self>) {
+        let Some(live) = self.live.clone() else {
+            return;
+        };
+        let ended = live.clone();
+        let ended = cx.background_spawn(async move { ended.finish() });
+        self.resting = Some(cx.spawn(async move |stage, cx| {
+            ended.await.ok();
+            stage
+                .update(cx, |stage, _| {
+                    if !stage.over {
+                        live.pause().ok();
+                    }
+                })
+                .ok();
+        }));
     }
 
     fn frame(&self) -> Bounds<Pixels> {

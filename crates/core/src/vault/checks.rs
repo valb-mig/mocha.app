@@ -35,6 +35,15 @@ impl Vault {
         let icons = self.icons(slug, version)?;
         let parsed = self.components(slug, version)?;
         let known = Known {
+            strays: parsed
+                .iter()
+                .filter(|found| found.file != "base.html")
+                .flat_map(|found| {
+                    found
+                        .strays()
+                        .map(|class| (class.clone(), found.name.clone()))
+                })
+                .collect(),
             classes: parsed.into_iter().flat_map(|found| found.classes).collect(),
             parts: parts
                 .iter()

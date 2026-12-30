@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::text::{self, pattern};
 
@@ -70,6 +70,7 @@ pub struct Known {
     pub parts: BTreeSet<String>,
     pub icons: BTreeSet<String>,
     pub timed: bool,
+    pub strays: BTreeMap<String, String>,
 }
 
 impl Page<'_> {
@@ -160,6 +161,14 @@ fn layout(page: &Page, known: &Known) -> Vec<Issue> {
             let message = "<style data-componente> dentro da tela: mova para componentes/";
             issues.push(page.issue(style.at, Kind::Component, message));
             continue;
+        }
+        for (class, at) in css::alone(style.css, style.at) {
+            if let Some(component) = known.strays.get(&class) {
+                let message = format!(
+                    ".{class} também é classe do componente {component}, e os dois estilos se misturam: troque um dos nomes"
+                );
+                issues.push(page.issue(at, Kind::Class, message));
+            }
         }
         own.extend(css::classes(style.css));
         let found = css::declarations(style.css, style.at);
@@ -313,6 +322,7 @@ mod tests {
             parts: set(&["topo"]),
             icons: set(&["--icon-fechar"]),
             timed: true,
+            strays: BTreeMap::new(),
         }
     }
 
@@ -403,6 +413,23 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    #[test]
+    fn a_name_used_twice_is_told() {
+        let mut known = known();
+        known.strays.insert("ano".into(), "simulador".into());
+        let html = r#"<link href="componentes.css"><style>
+.ano { display: grid }
+.caixa .ano { gap: 1px }</style>"#;
+        let issues = screen(
+            &Page {
+                file: "index.html",
+                html,
+            },
+            &known,
+        );
+        assert_eq!(told(issues), [(2, Kind::Class)]);
     }
 
     #[test]

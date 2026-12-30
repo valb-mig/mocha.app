@@ -95,6 +95,16 @@ fn dedent(css: &str) -> String {
     lines.iter().map(cut).collect::<Vec<_>>().join("\n")
 }
 
+impl Component {
+    pub fn strays(&self) -> impl Iterator<Item = &String> {
+        let root = path::split(&self.file).0;
+        self.classes.iter().filter(move |class| {
+            let rest = class.strip_prefix(root);
+            !rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', '_']))
+        })
+    }
+}
+
 pub fn order(a: &str, b: &str) -> Ordering {
     (b == BASE)
         .cmp(&(a == BASE))

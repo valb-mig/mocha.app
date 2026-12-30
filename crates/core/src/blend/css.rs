@@ -43,6 +43,28 @@ pub fn classes(css: &str) -> BTreeSet<String> {
     names.map(|name| name[1].to_owned()).collect()
 }
 
+pub fn alone(css: &str, offset: usize) -> Vec<(String, usize)> {
+    let css = uncomment(css);
+    let selectors = SELECTOR
+        .captures_iter(&css)
+        .filter_map(|found| found.get(1));
+    let parts = selectors.flat_map(|found| {
+        let mut at = found.start();
+        found.as_str().split(',').map(move |part| {
+            let start = at + part.len() - part.trim_start().len();
+            at += part.len() + 1;
+            (part.trim(), start)
+        })
+    });
+    let single = parts.filter_map(|(part, at)| {
+        let class = CLASS
+            .captures(part)
+            .filter(|found| found[0].len() == part.len())?;
+        Some((class[1].to_owned(), offset + at))
+    });
+    single.collect()
+}
+
 pub fn declarations(css: &str, offset: usize) -> Vec<Declaration> {
     let css = uncomment(css);
     let blocks = BLOCK.captures_iter(&css).filter_map(|found| found.get(1));

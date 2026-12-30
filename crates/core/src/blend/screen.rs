@@ -23,6 +23,7 @@ pub struct Screen {
     pub label: String,
     pub status: Option<Status>,
     pub fresh: bool,
+    pub stamp: u64,
 }
 
 pub struct Group<'s> {

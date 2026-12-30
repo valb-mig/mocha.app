@@ -15,7 +15,7 @@ use serde::de::DeserializeOwned;
 use crate::store::{Entry, Store};
 use crate::{Result, path};
 
-pub use blends::{Change, Origin};
+pub use blends::{Change, Cover, Origin};
 pub use board::Added;
 
 #[derive(Clone)]
@@ -32,6 +32,10 @@ impl Vault {
     pub fn open(store: Arc<dyn Store>) -> Result<Self> {
         store.mkdir(path::IDEAS)?;
         Ok(Self { store })
+    }
+
+    pub fn text(&self, path: &str) -> Result<String> {
+        self.store.read(path)
     }
 
     fn json<T: DeserializeOwned>(&self, path: &str) -> Option<T> {

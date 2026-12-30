@@ -1,5 +1,8 @@
+use std::cmp::Ordering;
+
 use crate::blend::icon::Icon;
 use crate::blend::tokens::Tokens;
+use crate::blend::usage::{self, Usage};
 use crate::blend::{Blend, Mark, Meta, Screen, Status, component, part, pieces, screen, starter};
 use crate::store::Entry;
 use crate::{Error, Result, Vault, path, text, time};
@@ -37,6 +40,13 @@ pub enum Origin {
     },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cover {
+    pub version: u32,
+    pub file: String,
+    pub stamp: u64,
+}
+
 pub struct Change {
     pub file: String,
     pub group: Option<String>,
@@ -69,6 +79,7 @@ impl Vault {
         let entries = self.store.list(&dir)?;
         let meta = self.blend_meta(slug, version, &entries);
         let created = time::parse(&meta.created_at);
+        let styled = styled(&entries);
         let pages = entries
             .iter()
             .filter(|entry| !entry.dir && path::ext(&entry.name) == "html");
@@ -85,13 +96,11 @@ impl Vault {
                     label,
                     status: mark.status,
                     fresh: meta.based_on.is_some() && newer,
+                    stamp: styled.max(entry.mtime as u64),
                 }
             })
             .collect();
-        screens.sort_by(|a, b| {
-            let first = (b.file == INDEX).cmp(&(a.file == INDEX));
-            first.then_with(|| text::compare(&a.file, &b.file))
-        });
+        screens.sort_by(|a, b| order(&a.file, &b.file));
         Ok(Blend {
             version,
             title: screen::heading(&self.blend_notes(slug, version)),
@@ -100,6 +109,41 @@ impl Vault {
             based: meta.based_on,
             screens,
         })
+    }
+
+    pub fn heads(&self, slug: &str) -> Result<Vec<(u32, Option<String>)>> {
+        let versions = self.versions(slug)?.into_iter();
+        let named = |version| (version, screen::heading(&self.blend_notes(slug, version)));
+        Ok(versions.map(named).collect())
+    }
+
+    pub fn cover(&self, slug: &str) -> Option<Cover> {
+        let version = *self.versions(slug).ok()?.first()?;
+        let entries = self.store.list(&path::blend(slug, version)).ok()?;
+        let meta = self.blend_meta(slug, version, &entries);
+        let live = |entry: &&Entry| {
+            let mark = meta.screens.get(&entry.name);
+            path::ext(&entry.name) == "html"
+                && mark.is_none_or(|mark| mark.status != Some(Status::Discarded))
+        };
+        let pages = entries.iter().filter(live);
+        let first = pages.min_by(|a, b| order(&a.name, &b.name))?;
+        let stamp = styled(&entries).max(first.mtime as u64);
+        Some(Cover {
+            version,
+            file: first.name.clone(),
+            stamp,
+        })
+    }
+
+    pub fn usage(&self, slug: &str, version: u32, file: &str) -> Result<Usage> {
+        let html = self.read(slug, version, file)?;
+        let components = self.components(slug, version)?;
+        Ok(usage::read(
+            &html,
+            &components,
+            &self.tokens(slug, version)?,
+        ))
     }
 
     pub fn create_blend(&self, slug: &str, from: Origin, notes: &str) -> Result<Blend> {
@@ -365,4 +409,18 @@ impl Vault {
         }
         self.refresh(&path, &part::script(&parts)?)
     }
+}
+
+fn order(a: &str, b: &str) -> Ordering {
+    (b == INDEX)
+        .cmp(&(a == INDEX))
+        .then_with(|| text::compare(a, b))
+}
+
+fn styled(entries: &[Entry]) -> u64 {
+    let shared = [TOKENS_CSS, SHEET, SCRIPT];
+    let sheets = entries
+        .iter()
+        .filter(|entry| shared.contains(&entry.name.as_str()));
+    sheets.map(|entry| entry.mtime as u64).max().unwrap_or(0)
 }

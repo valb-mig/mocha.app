@@ -1,4 +1,5 @@
 pub mod check;
+pub mod color;
 pub mod comment;
 pub mod component;
 mod css;
@@ -10,6 +11,7 @@ pub mod pieces;
 pub mod screen;
 pub mod starter;
 pub mod tokens;
+pub mod usage;
 
 use std::collections::BTreeMap;
 

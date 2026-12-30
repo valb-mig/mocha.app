@@ -1,6 +1,7 @@
 pub mod blend;
 pub mod board;
 pub mod idea;
+pub mod motion;
 
 use serde_json::{Map, Value};
 

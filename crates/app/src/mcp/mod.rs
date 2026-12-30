@@ -3,6 +3,7 @@ mod board;
 mod idea;
 mod input;
 mod look;
+mod play;
 
 use std::io::{self, stdin, stdout};
 
@@ -21,6 +22,7 @@ struct Server {
 }
 
 type Tool = fn(&Desk, &Value) -> Result<Value>;
+type Picture = fn(&Desk, &Value) -> Result<Vec<Value>>;
 
 pub fn serve(desk: Desk) -> io::Result<()> {
     let brief = BRIEF.replace("{{vault}}", &desk.disk.root().display().to_string());
@@ -61,11 +63,10 @@ impl Host for Server {
             "buscar_icone" => return self.later(given, look::icons),
             "adicionar_icone" => return self.later(given, look::icon),
             "inspecionar_tela" => return self.later(given, look::inspect),
-            "ver_tela" => {
-                let (desk, given) = (self.desk.clone(), given.clone());
-                let look = move || look::shots(&desk, &given).map_err(|error| error.to_string());
-                return Answer::Later(Box::new(look));
-            }
+            "ver_tela" => return self.seen(given, look::shots),
+            "ver_animacao" => return self.seen(given, play::film),
+            "usar_tela" => return self.seen(given, play::play),
+            "gerar_icone_app" => return self.seen(given, play::icon),
             _ => return Answer::Unknown,
         };
         Answer::Now(said(run(&self.desk, given)))
@@ -73,6 +74,13 @@ impl Host for Server {
 }
 
 impl Server {
+    fn seen(&self, given: &Value, run: Picture) -> Answer {
+        let (desk, given) = (self.desk.clone(), given.clone());
+        Answer::Later(Box::new(move || {
+            run(&desk, &given).map_err(|error| error.to_string())
+        }))
+    }
+
     fn later(&self, given: &Value, run: Tool) -> Answer {
         let (desk, given) = (self.desk.clone(), given.clone());
         Answer::Later(Box::new(move || said(run(&desk, &given))))

@@ -55,7 +55,7 @@ Icones:
 Ao montar ou editar um blend:
 - Cada tela linka tokens.css e componentes.css e usa so var(--color-*), var(--font-*), var(--radius-*),
   var(--space-*), var(--shadow-*). O nome do token vira a variavel: color "on-primary" -> --color-on-primary.
-- HTML sem build e sem framework: CSS em <style>, JS pequeno inline se precisar.
+- HTML sem build e sem framework: CSS em <style>, JS inline ou num .js da versao (guia "movimento").
 - Pensado pra ser reimplementado por outro agente noutra stack.
 - O app mostra cada tela em desktop (1440px), tablet (834px) e celular (390px). Ideia multiplataforma:
   a mesma tela responde a largura com media queries, em vez de um arquivo por dispositivo.

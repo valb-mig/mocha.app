@@ -712,7 +712,7 @@
   },
   {
     "name": "guia",
-    "description": "Regras de como trabalhar no mocha, por topico: blend (tokens, componentes, telas e como conferir), peca (peca unica), comentarios (revisao) e referencias (quadro). Leia o topico antes de agir nele.",
+    "description": "Regras de como trabalhar no mocha, por topico: blend (tokens, componentes, telas e como conferir), movimento (animacao, JS nas telas, arrastar), desenho (SVG e icone de aplicativo), peca (peca unica), comentarios (revisao) e referencias (quadro). Leia o topico antes de agir nele.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -720,6 +720,8 @@
           "type": "string",
           "enum": [
             "blend",
+            "movimento",
+            "desenho",
             "peca",
             "comentarios",
             "referencias"
@@ -737,7 +739,7 @@
   },
   {
     "name": "ver_tela",
-    "description": "Print PNG de uma tela ou da vitrine de um componente, renderizada no Chrome do sistema na largura do dispositivo, como o app mostra. Use depois de escrever, para ver o que fez.",
+    "description": "Print PNG de uma tela, da vitrine de um componente ou de um SVG (em fundo escuro e claro, de 128 a 16 px), renderizado no Chrome do sistema como o app mostra. Use depois de escrever, para ver o que fez.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -752,7 +754,7 @@
           "maximum": 9007199254740991
         },
         "arquivo": {
-          "description": "tela (\"index.html\", o padrao) ou vitrine de um componente (\"componentes/botao.html\")",
+          "description": "tela (\"index.html\", o padrao), vitrine de um componente (\"componentes/botao.html\") ou desenho (\"assets/logo.svg\")",
           "type": "string"
         },
         "dispositivo": {
@@ -847,6 +849,240 @@
     "annotations": {
       "destructiveHint": false,
       "readOnlyHint": true
+    }
+  },
+  {
+    "name": "ver_animacao",
+    "description": "Mostra o movimento de uma tela como uma tira de quadros com o tempo de cada um, enquadrada no que se move, e lista cada animacao (elemento, propriedades, comeco, duracao, curva) com avisos do que pesa. Sem depois_de, a entrada da tela; com depois_de, o que um clique, um mouse em cima ou um arraste provoca.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "numero da versao (v3 -> 3). Sem ela, a mais nova",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "arquivo": {
+          "type": "string",
+          "description": "tela (\"index.html\", o padrao) ou vitrine de um componente (\"componentes/botao.html\")"
+        },
+        "dispositivo": {
+          "type": "string",
+          "enum": [
+            "desktop",
+            "tablet",
+            "mobile"
+          ],
+          "description": "desktop e o padrao"
+        },
+        "depois_de": {
+          "type": "object",
+          "properties": {
+            "acao": {
+              "type": "string",
+              "enum": [
+                "clicar",
+                "passar",
+                "arrastar",
+                "digitar",
+                "tecla",
+                "rolar",
+                "esperar"
+              ]
+            },
+            "alvo": {
+              "type": "string",
+              "description": "seletor CSS, ou o texto visivel do elemento (\"Salvar\")"
+            },
+            "ate": {
+              "type": "string",
+              "description": "arrastar: onde soltar, seletor ou texto"
+            },
+            "dx": {
+              "type": "number",
+              "description": "arrastar: px para o lado, no lugar de ate"
+            },
+            "dy": {
+              "type": "number",
+              "description": "arrastar: px para baixo"
+            },
+            "texto": {
+              "type": "string",
+              "description": "digitar"
+            },
+            "tecla": {
+              "type": "string",
+              "description": "Enter, Escape, Tab, Space, Backspace, Delete, Home ou ArrowUp/Down/Left/Right"
+            },
+            "px": {
+              "type": "number",
+              "description": "rolar: px para baixo (600)"
+            },
+            "ms": {
+              "type": "integer",
+              "description": "esperar (300)"
+            }
+          },
+          "required": [
+            "acao"
+          ],
+          "description": "gesto que comeca o movimento, como em usar_tela"
+        },
+        "area": {
+          "type": "string",
+          "description": "seletor do que enquadrar; sem ele, o que se move"
+        },
+        "quadros": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 12,
+          "description": "6 e o padrao"
+        }
+      },
+      "required": [
+        "ideia"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "usar_tela",
+    "description": "Usa a tela como uma pessoa: clica, passa o mouse, arrasta, digita, aperta tecla e rola, em sequencia, e devolve um print depois de cada passo, para onde foi o que se arrastou e os erros de JS da pagina. Use para conferir menu, modal, abas, formulario e arrastar e soltar.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "numero da versao (v3 -> 3). Sem ela, a mais nova",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "arquivo": {
+          "type": "string",
+          "description": "tela (\"index.html\", o padrao) ou vitrine de um componente (\"componentes/botao.html\")"
+        },
+        "dispositivo": {
+          "type": "string",
+          "enum": [
+            "desktop",
+            "tablet",
+            "mobile"
+          ],
+          "description": "desktop e o padrao"
+        },
+        "passos": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "properties": {
+              "acao": {
+                "type": "string",
+                "enum": [
+                  "clicar",
+                  "passar",
+                  "arrastar",
+                  "digitar",
+                  "tecla",
+                  "rolar",
+                  "esperar"
+                ]
+              },
+              "alvo": {
+                "type": "string",
+                "description": "seletor CSS, ou o texto visivel do elemento (\"Salvar\")"
+              },
+              "ate": {
+                "type": "string",
+                "description": "arrastar: onde soltar, seletor ou texto"
+              },
+              "dx": {
+                "type": "number",
+                "description": "arrastar: px para o lado, no lugar de ate"
+              },
+              "dy": {
+                "type": "number",
+                "description": "arrastar: px para baixo"
+              },
+              "texto": {
+                "type": "string",
+                "description": "digitar"
+              },
+              "tecla": {
+                "type": "string",
+                "description": "Enter, Escape, Tab, Space, Backspace, Delete, Home ou ArrowUp/Down/Left/Right"
+              },
+              "px": {
+                "type": "number",
+                "description": "rolar: px para baixo (600)"
+              },
+              "ms": {
+                "type": "integer",
+                "description": "esperar (300)"
+              }
+            },
+            "required": [
+              "acao"
+            ]
+          }
+        }
+      },
+      "required": [
+        "ideia",
+        "passos"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "gerar_icone_app",
+    "description": "Gera o icone de um aplicativo a partir de um SVG quadrado da versao: grava em assets/icone/ icon.svg, icon-16 a icon-512.png e icon.ico, e mostra em fundo escuro e claro ate 16 px. Com simbolo (SVG de uma cor so, em currentColor), grava tambem black.svg e white.svg.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "numero da versao (v3 -> 3). Sem ela, a mais nova",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "arquivo": {
+          "type": "string",
+          "description": "o desenho, ex: \"assets/icone.svg\""
+        },
+        "simbolo": {
+          "type": "string",
+          "description": "versao de uma cor, ex: \"assets/simbolo.svg\""
+        }
+      },
+      "required": [
+        "ideia",
+        "arquivo"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false
     }
   }
 ]

@@ -11,12 +11,14 @@ escolhida e descarta as outras. ler_blend vem sem HTML: peca em arquivos o que v
 
 Antes de agir, leia com a ferramenta guia o topico do que vai fazer:
 - "blend": montar ou mudar tokens, componentes, partes, icones e telas. Leia antes de escrever o primeiro arquivo.
+- "movimento": a tela tem animacao, JS, menu, modal, abas ou algo que se arrasta.
+- "desenho": SVG, logo ou icone de aplicativo.
 - "peca": a ideia e uma peca unica (ler_ideia diz o tipo). Leia junto com "blend".
 - "comentarios": ha comentarios de revisao abertos (ler_ideia e ler_blend dizem quantos). Trate antes de mexer.
 - "referencias": juntar, ler ou organizar o quadro de referencias.
 
 Veja o que fez: ver_tela devolve o print de uma tela ou da vitrine de um componente em desktop, tablet ou mobile,
-e inspecionar_tela lista o que saiu da tela, foi cortado, espremido ou ficou por cima de outra coisa. Confira cada tela
+usar_tela clica, digita e arrasta na tela, ver_animacao mostra o movimento quadro a quadro, e inspecionar_tela lista o que saiu da tela, foi cortado, espremido ou ficou por cima de outra coisa. Confira cada tela
 que escreveu nos dispositivos que importam e termine com verificar_blend sem avisos.
 
 O usuario menciona ideias pelo nome: o parametro "ideia" aceita slug, nome ou um pedaco do nome (buscar_ideia acha

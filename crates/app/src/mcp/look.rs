@@ -1,3 +1,5 @@
+use mocha_core::blend::device::Device;
+use mocha_core::blend::drawing;
 use mocha_core::blend::icon::{self, LIBRARIES, Library};
 use mocha_core::web::Web;
 use mocha_core::{Error, Result};
@@ -12,6 +14,8 @@ pub fn guide(_: &Desk, given: &Value) -> Result<Value> {
     let given: input::Guide = input::parse(given)?;
     let text = match given.topico {
         Subject::Blend => include_str!("guide/blend.md"),
+        Subject::Movimento => include_str!("guide/motion.md"),
+        Subject::Desenho => include_str!("guide/drawing.md"),
         Subject::Peca => include_str!("guide/piece.md"),
         Subject::Comentarios => include_str!("guide/comments.md"),
         Subject::Referencias => include_str!("guide/board.md"),
@@ -75,6 +79,12 @@ pub fn shots(desk: &Desk, given: &Value) -> Result<Vec<Value>> {
     let given: input::Look = input::parse(given)?;
     let view = desk.view(&given.ideia, given.versao, given.arquivo.as_deref())?;
     let mut content = Vec::new();
+    if view.drawing {
+        let shot = desk.shot(&view, Device::Desktop, false)?;
+        let issues = drawing::check(&view.source);
+        let told = json!({ "desenho": view.label, "avisos": issues });
+        return Ok(vec![mcp::png(&shot.png), mcp::text(&told.to_string())]);
+    }
     for device in given.dispositivo.all() {
         let shot = desk.shot(&view, *device, given.inteira)?;
         let cut = if shot.cut { ", cortada na altura" } else { "" };

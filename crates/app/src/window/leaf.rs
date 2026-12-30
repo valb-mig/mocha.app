@@ -9,14 +9,13 @@ use gpui_kit::*;
 use mocha_core::path;
 use percent_encoding::percent_decode_str;
 
-use super::data::{self, Open};
+use super::data::Open;
 use super::parts;
 use super::place::Leaf;
 use super::room::Room;
 use super::theme;
 
 const TEXT: Pixels = px(760.);
-const PHOTO: f32 = 260.;
 
 impl Room {
     pub fn leaf_page(
@@ -54,68 +53,19 @@ impl Room {
                     .overflow_y_scroll()
                     .track_scroll(&self.page)
                     .p_8()
+                    .when(leaf == Leaf::Board, |this| {
+                        this.drag_over::<ExternalPaths>(|style, _, _, _| {
+                            style.bg(rgb(theme::HOVER))
+                        })
+                        .on_drop(cx.listener(
+                            |room, paths: &ExternalPaths, _, cx| {
+                                room.dropped(paths, cx);
+                            },
+                        ))
+                    })
                     .child(page),
             )
             .into_any_element()
-    }
-
-    fn photos(&mut self, open: &Open, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        if open.board.is_empty() {
-            return none("Nenhuma referência ainda. Peça ao agente para juntar algumas.");
-        }
-        let room = f32::from(window.viewport_size().width) - 340.;
-        let columns = ((room / PHOTO) as usize).clamp(1, 6);
-        let mut stacks: Vec<Vec<AnyElement>> = (0..columns).map(|_| Vec::new()).collect();
-        for (index, reference) in open.board.iter().enumerate() {
-            let job = data::photo(&self.desk, reference);
-            let file = self.desk.disk.place(&reference.path);
-            let look = self
-                .gallery
-                .update(cx, |gallery, cx| gallery.look(&job, cx));
-            let picture = match look {
-                super::covers::Look::Ready(cover) => div()
-                    .w_full()
-                    .aspect_ratio(cover.ratio)
-                    .child(img(cover.path).size_full())
-                    .into_any_element(),
-
-                _ => div()
-                    .w_full()
-                    .h(px(160.))
-                    .bg(rgb(theme::HOVER))
-                    .into_any_element(),
-            };
-            let about = [Some(reference.folder.clone()), reference.note.clone()];
-            let about: Vec<String> = about
-                .into_iter()
-                .flatten()
-                .filter(|text| !text.is_empty())
-                .collect();
-            stacks[index % columns].push(
-                div()
-                    .id(("photo", index))
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .cursor_pointer()
-                    .child(div().overflow_hidden().rounded(px(10.)).child(picture))
-                    .when(!about.is_empty(), |this| {
-                        this.child(parts::faint(about.join(": ")))
-                    })
-                    .on_click(move |_, _, cx| cx.open_with_system(&file))
-                    .into_any_element(),
-            );
-        }
-        let stacks = stacks.into_iter().map(|stack| {
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .gap_5()
-                .children(stack)
-        });
-        div().flex().items_start().gap_4().children(stacks)
     }
 
     fn notes(&self, open: &Open) -> Div {

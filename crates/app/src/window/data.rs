@@ -35,6 +35,7 @@ pub struct Open {
     pub notes: String,
     pub comments: Vec<Comment>,
     pub board: Vec<Reference>,
+    pub folders: Vec<String>,
     pub colors: Vec<(String, String)>,
     pub components: Vec<(String, String)>,
 }
@@ -106,6 +107,11 @@ impl Open {
                 .map(|version| vault.comments(slug, version))
                 .unwrap_or_default(),
             board: vault.board(slug)?,
+            folders: vault
+                .folders(slug)?
+                .into_iter()
+                .map(|folder| folder.name)
+                .collect(),
             colors: tokens
                 .into_iter()
                 .flat_map(|tokens| tokens.colors)

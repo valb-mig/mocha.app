@@ -3,6 +3,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::window_corner_radii;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -16,6 +17,7 @@ use mocha_infra::frame::Frames;
 use mocha_infra::os;
 use mocha_infra::watch::Watch;
 
+use super::board::Naming;
 use super::covers::Gallery;
 use super::data::{self, Home, Open};
 use super::editor::Editor;
@@ -24,6 +26,7 @@ use super::palette::{self, Chosen, Do, Palette, Pick};
 use super::place::{Names, Place, Step};
 use super::rows::Row;
 use super::stage::Stage;
+use super::viewer::Viewer;
 use super::{frame, header, theme};
 use crate::desk::Desk;
 
@@ -32,7 +35,7 @@ const REST: Duration = Duration::from_millis(500);
 const OVERDRAW: Pixels = px(400.);
 pub const NARROW: Pixels = px(1080.);
 
-actions!(room, [Search, Up, ToggleSidebar, Browser, Review]);
+actions!(room, [Search, Up, ToggleSidebar, Browser, Review, Paste]);
 
 pub fn bind(cx: &mut App) {
     cx.bind_keys([
@@ -40,6 +43,7 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("escape", Up, Some(CONTEXT)),
         KeyBinding::new("alt-left", Up, Some(CONTEXT)),
         KeyBinding::new("ctrl-b", ToggleSidebar, Some(CONTEXT)),
+        KeyBinding::new("ctrl-v", Paste, Some("Room && !Input && !Viewer")),
         KeyBinding::new("ctrl-r", Review, Some(CONTEXT)),
         KeyBinding::new("ctrl-o", Browser, Some(CONTEXT)),
     ]);
@@ -66,6 +70,9 @@ pub struct Room {
     laid: Option<usize>,
     palette: Option<(Entity<Palette>, Subscription)>,
     pub editor: Option<(Entity<Editor>, Subscription)>,
+    pub viewer: Option<(Entity<Viewer>, Subscription)>,
+    pub folder: Option<String>,
+    pub naming: Option<(Naming, Entity<InputState>, Subscription)>,
     focus: FocusHandle,
     frames: Frames,
     moving: Option<Task<()>>,
@@ -110,6 +117,9 @@ impl Room {
             laid: None,
             palette: None,
             editor: None,
+            viewer: None,
+            folder: None,
+            naming: None,
             focus,
             frames,
             moving: None,
@@ -138,6 +148,9 @@ impl Room {
             self.gallery.update(cx, |gallery, _| gallery.leave());
             self.laid = None;
             self.editor = None;
+            self.viewer = None;
+            self.naming = None;
+            self.folder = None;
         }
         self.place = place;
         if !same {
@@ -480,6 +493,7 @@ impl Render for Room {
                     room.review(!room.reviewing, cx);
                 }
             }))
+            .on_action(cx.listener(|room, _: &Paste, _, cx| room.paste(cx)))
             .on_action(cx.listener(|room, _: &Browser, _, cx| room.browse(cx)))
             .on_action(cx.listener(|room, _: &ToggleSidebar, _, cx| {
                 room.sidebar = !room.sidebar;
@@ -507,6 +521,11 @@ impl Render for Room {
                     .child(notice)
             }))
             .child(div().flex_1().min_h_0().child(content))
+            .children(
+                self.viewer
+                    .as_ref()
+                    .map(|(viewer, _)| div().absolute().inset_0().child(viewer.clone())),
+            )
             .children(self.palette.as_ref().map(|(palette, _)| {
                 div()
                     .absolute()

@@ -126,7 +126,7 @@ impl Room {
         }
     }
 
-    fn settle(&mut self, done: Result<()>, cx: &mut Context<Self>) {
+    pub fn settle(&mut self, done: Result<()>, cx: &mut Context<Self>) {
         match done {
             Ok(()) => self.enter(cx),
             Err(error) => self.notice = Some(error.to_string()),

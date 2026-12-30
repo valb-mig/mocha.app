@@ -1,3 +1,4 @@
+mod board;
 mod briefing;
 mod composer;
 mod controls;
@@ -19,6 +20,7 @@ mod rows;
 mod screen;
 mod stage;
 mod theme;
+mod viewer;
 
 use gpui_kit::component::{Root, TitleBar, set_locale};
 use gpui_kit::*;
@@ -44,6 +46,7 @@ pub fn run(desk: Desk, first: Place) {
             palette::bind(cx);
             composer::bind(cx);
             editor::bind(cx);
+            viewer::bind(cx);
             cx.bind_keys([KeyBinding::new("ctrl-q", Quit, None)]);
             cx.on_action(|_: &Quit, cx| {
                 for window in cx.windows() {

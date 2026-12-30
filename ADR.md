@@ -110,7 +110,7 @@
 
 **Decisão.** A janela, em GPUI Kit como o about, tem home, ideia e tela, e a trilha do cabeçalho leva de um ao outro. Só dentro de uma tela, ou de uma página da ideia, existe lateral. A busca (Ctrl K) começa pelo que é do lugar. Os projetos saem dos nomes ("corvo — janela de git"), sem campo novo no vault. As listas mostram prints pequenos guardados em cache e só a tela aberta fica viva. Quando o ponteiro sai, a janela espera a animação de entrada, segura as animações e os quadros de JS da página e mostra uma foto final. O congelamento do Chrome (`Page.setWebLifecycleState`) foi descartado: a página não volta dele.
 
-**Consequências.** A janela nova ainda não junta referências e não tem instalador: o app antigo continua instalado até ela cobrir isso.
+**Consequências.** A janela nova ainda não tem instalador nem atualização: o app antigo continua instalado até ela cobrir isso.
 
 ## ADR-015: Dois executáveis
 

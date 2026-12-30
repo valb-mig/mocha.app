@@ -58,6 +58,10 @@ pub struct Tokens {
     pub radii: Vec<Size>,
     pub spacing: Vec<Size>,
     pub shadows: Vec<Size>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub durations: Vec<Size>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub easings: Vec<Size>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icons: Option<String>,
 }
@@ -65,6 +69,7 @@ pub struct Tokens {
 impl Tokens {
     pub fn check(self) -> Result<Self> {
         let sizes = self.radii.iter().chain(&self.spacing).chain(&self.shadows);
+        let sizes = sizes.chain(&self.durations).chain(&self.easings);
         let pairs = sizes.map(|size| (&size.name, &size.value));
         let colors = self.colors.iter().map(|color| (&color.name, &color.value));
         let fonts = self.fonts.iter().map(|font| (&font.name, &font.family));
@@ -116,6 +121,8 @@ impl Tokens {
         block(&mut out, "raios", sizes("radius", &self.radii));
         block(&mut out, "espacos", sizes("space", &self.spacing));
         block(&mut out, "sombras", sizes("shadow", &self.shadows));
+        block(&mut out, "duracoes", sizes("duration", &self.durations));
+        block(&mut out, "curvas", sizes("ease", &self.easings));
         block(
             &mut out,
             &format!("icones{}", library.unwrap_or_default()),

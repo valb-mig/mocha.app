@@ -1,6 +1,6 @@
 use crate::blend::icon::Icon;
 use crate::blend::tokens::Tokens;
-use crate::blend::{Blend, Mark, Meta, Screen, Status, component, part, screen, starter};
+use crate::blend::{Blend, Mark, Meta, Screen, Status, component, part, pieces, screen, starter};
 use crate::store::Entry;
 use crate::{Error, Result, Vault, path, text, time};
 
@@ -16,10 +16,14 @@ const TOKENS: &str = "tokens.json";
 const TOKENS_CSS: &str = "tokens.css";
 const SHEET: &str = "componentes.css";
 const SCRIPT: &str = "partes.js";
-const BUILT: [(&str, &str); 3] = [
+const BUILT: [(&str, &str); 4] = [
     (TOKENS_CSS, TOKENS),
     (SHEET, "componentes/*.html"),
     (SCRIPT, "partes/*.html"),
+    (
+        pieces::FILE,
+        "o HTML com os atributos data-*, que o mocha cuida dele",
+    ),
 ];
 const HEAD: usize = 4000;
 
@@ -173,6 +177,9 @@ impl Vault {
             (Some(ICONS), "svg") => self.build_tokens(slug, version)?,
             _ => {}
         }
+        if path::ext(&file) == "html" && pieces::loaded(body) {
+            self.build_pieces(slug, version)?;
+        }
         Ok(file)
     }
 
@@ -186,6 +193,12 @@ impl Vault {
     pub fn build(&self, slug: &str, version: u32) -> Result<()> {
         self.build_components(slug, version)?;
         self.build_parts(slug, version)?;
+        let mut pages = self.pages(&path::blend(slug, version), "html")?;
+        pages.extend(self.pages(&inside(slug, version, COMPONENTS), "html")?);
+        pages.extend(self.pages(&inside(slug, version, PARTS), "html")?);
+        if pages.iter().any(|page| pieces::loaded(&page.text)) {
+            self.build_pieces(slug, version)?;
+        }
         if self.store.exists(&inside(slug, version, TOKENS)) {
             self.build_tokens(slug, version)?;
         }
@@ -276,7 +289,7 @@ impl Vault {
                 .write(&inside(slug, version, file), html.as_bytes())?;
         }
         self.write_tokens(slug, version, starter::tokens()?)?;
-        self.build_components(slug, version)
+        self.build(slug, version)
     }
 
     fn carry(
@@ -338,6 +351,10 @@ impl Vault {
             return Ok(());
         }
         self.refresh(&path, &component::sheet(&components))
+    }
+
+    fn build_pieces(&self, slug: &str, version: u32) -> Result<()> {
+        self.refresh(&inside(slug, version, pieces::FILE), &pieces::script())
     }
 
     fn build_parts(&self, slug: &str, version: u32) -> Result<()> {

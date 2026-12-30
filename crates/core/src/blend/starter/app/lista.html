@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Lista que se ordena</title>
+  <meta name="description" content="Itens que se arrastam, com data-ordenar. Listas com o mesmo nome trocam itens entre si.">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../componentes.css">
+  <script src="../interacao.js"></script>
+  <style data-componente>
+    .lista { display: flex; flex-direction: column; gap: var(--space-2); min-height: 48px; }
+    .lista__item { padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); }
+    .lista__item.mocha-vao { border-style: dashed; border-color: var(--color-primary); }
+    .lista__item.mocha-levado { box-shadow: var(--shadow-card); }
+  </style>
+</head>
+<body>
+  <section data-variante="Uma lista">
+    <div class="lista" data-ordenar><div class="lista__item">Trocar o filtro</div><div class="lista__item">Ligar para a oficina</div><div class="lista__item">Pintar a porta</div></div>
+  </section>
+</body>
+</html>

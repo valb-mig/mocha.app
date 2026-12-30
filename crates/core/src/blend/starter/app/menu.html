@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Menu</title>
+  <meta name="description" content="Lista curta de ações, aberta por um botão com data-abre. Fecha no Esc e no clique fora.">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../componentes.css">
+  <script src="../interacao.js"></script>
+  <style data-componente>
+    .menu { width: max-content; min-width: 180px; padding: var(--space-1); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); box-shadow: var(--shadow-card); transform-origin: top; }
+    .menu__item { display: block; width: 100%; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text); font: 500 14px/1.4 var(--font-body); text-align: left; cursor: pointer; }
+    .menu__item:hover, .menu__item:focus-visible { background: var(--color-border); }
+  </style>
+</head>
+<body>
+  <section data-variante="Aberto por um botão">
+    <button class="botao botao--fantasma" data-abre="#mais">Mais</button>
+    <div class="menu" id="mais" hidden><button class="menu__item">Renomear</button><button class="menu__item">Duplicar</button></div>
+  </section>
+</body>
+</html>

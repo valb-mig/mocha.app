@@ -40,6 +40,7 @@ impl Vault {
                 .iter()
                 .map(|page| part::parse(&page.name, &page.text).name)
                 .collect(),
+            timed: !self.tokens(slug, version)?.durations.is_empty(),
             icons: icons.iter().map(|icon| icon.var()).collect(),
         };
         let mut issues = Vec::new();

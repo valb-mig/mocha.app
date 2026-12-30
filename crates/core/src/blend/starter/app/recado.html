@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Recado</title>
+  <meta name="description" content="Confirma o que acabou de acontecer e some sozinho. Aparece com data-avisa.">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../componentes.css">
+  <script src="../interacao.js"></script>
+  <style data-componente>
+    .recado { position: fixed; right: var(--space-6); bottom: var(--space-6); z-index: 10; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-card); }
+  </style>
+</head>
+<body>
+  <section data-variante="Depois de salvar">
+    <button class="botao botao--primario" data-avisa="#salvo">Salvar</button>
+    <p class="recado" id="salvo" hidden>Salvo</p>
+  </section>
+</body>
+</html>

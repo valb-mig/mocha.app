@@ -6,6 +6,7 @@ pub mod device;
 pub mod drawing;
 pub mod icon;
 pub mod part;
+pub mod pieces;
 pub mod screen;
 pub mod starter;
 pub mod tokens;

@@ -9,7 +9,7 @@ const BASE: (&str, &str) = (
     "componentes/base.html",
     include_str!("starter/app/base.html"),
 );
-const KIT: [(&str, &str); 5] = [
+const KIT: [(&str, &str); 9] = [
     (
         "componentes/botao.html",
         include_str!("starter/app/botao.html"),
@@ -29,6 +29,22 @@ const KIT: [(&str, &str); 5] = [
     (
         "componentes/modal.html",
         include_str!("starter/app/modal.html"),
+    ),
+    (
+        "componentes/menu.html",
+        include_str!("starter/app/menu.html"),
+    ),
+    (
+        "componentes/abas.html",
+        include_str!("starter/app/abas.html"),
+    ),
+    (
+        "componentes/lista.html",
+        include_str!("starter/app/lista.html"),
+    ),
+    (
+        "componentes/recado.html",
+        include_str!("starter/app/recado.html"),
     ),
 ];
 

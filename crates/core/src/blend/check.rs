@@ -4,6 +4,7 @@ use crate::text::{self, pattern};
 
 use super::component::styles;
 use super::css::{self, Declaration};
+use super::pieces;
 
 pattern!(VARIANT, r"(?i)(?-u:\b)data-variante\s*=");
 pattern!(SCHEME, r"(?i)color-scheme\s*:");
@@ -25,6 +26,16 @@ pattern!(
     SCRIPT,
     r#"(?i)<script(?-u:\b)[^>]*src\s*=\s*["']([^"']*)["']"#
 );
+pattern!(
+    PIECE,
+    r"(?i)\s(data-(?:ordenar|entrada|abre|fecha|avisa|abas|aba|gaveta))(?-u:\b)"
+);
+pattern!(
+    AIM,
+    r##"(?i)\s(data-(?:abre|avisa|aba))\s*=\s*["']#([^"']+)["']"##
+);
+pattern!(ID, r#"(?i)\sid\s*=\s*["']([^"']+)["']"#);
+pattern!(TIME, r"(?i)(?:^|[\s,])(\.?[0-9][0-9.]*)(ms|s)(?-u:\b)");
 pattern!(ICON, r"var\(\s*(--icon-[a-z0-9-]+)");
 
 const TAG: &str = "no <style> da tela";
@@ -58,6 +69,7 @@ pub struct Known {
     pub classes: BTreeSet<String>,
     pub parts: BTreeSet<String>,
     pub icons: BTreeSet<String>,
+    pub timed: bool,
 }
 
 impl Page<'_> {
@@ -97,8 +109,13 @@ pub fn component(page: &Page, known: &Known) -> Vec<Issue> {
                 let message = format!("cor solta em {prop}: {value}; use var(--color-*)");
                 issues.push(page.issue(at, Kind::Color, message));
             }
+            if known.timed && brief(&prop, &value) {
+                let message = format!("duração solta em {prop}: {value}; use var(--duration-*)");
+                issues.push(page.issue(at, Kind::Visual, message));
+            }
         }
     }
+    issues.extend(wiring(page));
     issues.extend(icons(page, known));
     issues
 }
@@ -106,6 +123,7 @@ pub fn component(page: &Page, known: &Known) -> Vec<Issue> {
 pub fn screen(page: &Page, known: &Known) -> Vec<Issue> {
     let mut issues = layout(page, known);
     issues.extend(parts(page, known, "partes.js"));
+    issues.extend(wiring(page));
     issues.extend(icons(page, known));
     issues
 }
@@ -223,6 +241,49 @@ fn parts(page: &Page, known: &Known, script: &str) -> Vec<Issue> {
     issues
 }
 
+fn brief(prop: &str, value: &str) -> bool {
+    let moves = matches!(
+        prop,
+        "transition" | "transition-duration" | "animation" | "animation-duration"
+    );
+    let short = |found: regex::Captures| {
+        let number: f64 = found[1].parse().unwrap_or(0.0);
+        let millis = if found[2].eq_ignore_ascii_case("s") {
+            number * 1000.0
+        } else {
+            number
+        };
+        millis > 0.0 && millis < 1000.0
+    };
+    moves && TIME.captures_iter(value).any(short)
+}
+
+fn wiring(page: &Page) -> Vec<Issue> {
+    let mut issues = Vec::new();
+    if let Some(found) = PIECE
+        .captures(page.html)
+        .filter(|_| !pieces::loaded(page.html))
+    {
+        let message = format!("usa {} mas não carrega interacao.js", &found[1]);
+        issues.push(page.issue(start(&found), Kind::Link, message));
+    }
+    let ids: BTreeSet<&str> = ID
+        .captures_iter(page.html)
+        .filter_map(|found| Some(found.get(1)?.as_str()))
+        .collect();
+    for found in AIM
+        .captures_iter(page.html)
+        .filter(|found| !ids.contains(&found[2]))
+    {
+        let message = format!(
+            "{}=\"#{}\" aponta para um id que não existe",
+            &found[1], &found[2]
+        );
+        issues.push(page.issue(start(&found), Kind::Link, message));
+    }
+    issues
+}
+
 fn icons(page: &Page, known: &Known) -> Vec<Issue> {
     let used = ICON
         .captures_iter(page.html)
@@ -251,6 +312,7 @@ mod tests {
             classes: set(&["botao"]),
             parts: set(&["topo"]),
             icons: set(&["--icon-fechar"]),
+            timed: true,
         }
     }
 
@@ -316,5 +378,38 @@ mod tests {
             html: "<p></p>",
         };
         assert_eq!(component(&page, &known()).len(), 3);
+    }
+    #[test]
+    fn pieces_need_their_script_and_their_target() {
+        let html =
+            r##"<link href="componentes.css"><button class="botao" data-abre="#menu">a</button>"##;
+        let issues = screen(
+            &Page {
+                file: "index.html",
+                html,
+            },
+            &known(),
+        );
+        assert_eq!(told(issues), [(1, Kind::Link), (1, Kind::Link)]);
+        let html = r##"<link href="componentes.css"><script src="interacao.js"></script>
+<button class="botao" data-abre="#menu">a</button><div id="menu" hidden></div>"##;
+        assert!(
+            screen(
+                &Page {
+                    file: "index.html",
+                    html
+                },
+                &known()
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn short_times_come_from_the_tokens() {
+        assert!(brief("transition", "opacity 180ms, transform .2s"));
+        assert!(!brief("transition", "opacity var(--duration-media)"));
+        assert!(!brief("animation", "gira 8s linear infinite"));
+        assert!(!brief("animation-delay", "40ms"));
     }
 }

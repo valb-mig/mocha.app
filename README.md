@@ -66,6 +66,7 @@ Para soltar uma versão, suba o `version` do `apps/desktop/src-tauri/tauri.conf.
 
 - [O vault](docs/vault.md): pastas, arquivos e telas
 - [MCP](docs/mcp.md): conexão e ferramentas
+- [Terminal](docs/cli.md): `mocha listar`, `verificar`, `print` e o MCP em Rust
 - [Extensão do navegador](docs/extension.md): mandar imagens do Pinterest e de outros sites para o quadro
 - [Arquitetura](docs/architecture.md): lado nativo, isolamento dos blends e atualização ao vivo
 

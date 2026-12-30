@@ -56,3 +56,26 @@
 
 **Consequências.** Buscar e baixar precisam de internet; o blend guarda o SVG e depois funciona sem rede. Trocar de biblioteca não converte os ícones já guardados.
 
+## ADR-008: Rust e GPUI no lugar de Tauri e React
+
+**Contexto.** O app precisa ficar leve e rodar no Linux e no Windows. A lista de ideias ocupava ~280 MB com a webview, e cada sessão de agente abre um servidor MCP em Node: 21 deles somavam ~865 MB. O about, o tri e o leb já usam Rust com GPUI.
+
+**Decisão.** Tudo passa para um workspace Rust na raiz: `crates/core` (regras), `crates/infra` (disco, web, Chrome, MCP) e `crates/app` (terminal e, depois, a janela em GPUI). O formato do vault não muda. A troca vem por partes: core, MCP e terminal primeiro, janela depois. `packages/` e `apps/` continuam valendo até a janela nova cobrir o que o app faz, e aí saem. Esta decisão substitui o ADR-002.
+
+**Consequências.** Até o fim da migração há duas implementações do formato, e uma regra nova entra nas duas. O MCP novo foi comparado com o antigo em todas as ideias e versões de um vault real (370 leituras e 51 escritas), e só mudaram textos de erro e o recorte do trecho na busca; o `verificar_blend` novo também regenera o `partes.js`. Medido na build release: 3 MB parado contra 34 MB, 8 MB depois de usado contra 120 MB, e a lista de ideias em 8 ms contra 180 ms.
+
+## ADR-009: O core só depende de bibliotecas de dados
+
+**Contexto.** O core dos outros apps em Rust só importa `thiserror`. Aqui o domínio é um formato de arquivo: JSON, HTML e CSS lidos por texto, nomes ordenados como as pessoas esperam e datas.
+
+**Decisão.** O core usa `serde`, `serde_json`, `regex`, `jiff`, `percent-encoding`, `icu_collator` e `icu_normalizer`. Disco e rede entram pelos ports `Store` e `Web`, que a infra implementa.
+
+**Consequências.** Os tipos do domínio já são o que está no disco, sem uma segunda cópia deles na infra. O core continua sem saber de disco, rede, Chrome ou interface.
+
+## ADR-010: Terminal e MCP no mesmo binário
+
+**Contexto.** Outros programas usam o mocha: agentes por MCP, e scripts que querem listar ideias, conferir um blend ou tirar um print.
+
+**Decisão.** `mocha mcp` serve os agentes, com as mesmas ferramentas de antes, e `mocha listar`, `ler`, `verificar` e `print` atendem o terminal, com `--json`. Os dois chamam os mesmos casos de uso do core. API local e SDK ficaram de fora: nada os usaria hoje. Apagar continua só no app.
+
+**Consequências.** O Node deixa de ser necessário para o MCP. No Linux o Chrome abre por um `sh` que apaga o perfil temporário quando o navegador fecha, mesmo que o mocha morra; no Windows os canos vão por `--remote-debugging-io-pipes`.

@@ -1,6 +1,7 @@
 use crate::{Error, Result};
 
 pub const IDEAS: &str = "ideias";
+pub const TRASH: &str = ".lixeira";
 
 const IMAGES: [&str; 7] = ["png", "jpg", "jpeg", "webp", "gif", "svg", "avif"];
 

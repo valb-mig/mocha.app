@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::idea::Topic;
 use crate::{Result, Vault, path, text, time};
@@ -51,6 +51,54 @@ impl Vault {
             .collect();
         paths.sort();
         Ok(paths)
+    }
+
+    pub fn sketch(&self, slug: &str, name: &str, data: &[u8]) -> Result<String> {
+        let dir = path::join(&[&path::briefing(slug), "assets"]);
+        Ok(format!("assets/{}", self.lodge(&dir, name, data)?))
+    }
+
+    pub fn new_topic(&self, slug: &str) -> Result<Topic> {
+        let taken = self.titles(slug)?;
+        self.write_topic(slug, &text::unique("Sem título", &taken, " "), "")
+    }
+
+    pub fn rename_topic(&self, slug: &str, from: &str, to: &str) -> Result<String> {
+        let wanted = text::file(to);
+        if wanted == from {
+            return Ok(wanted);
+        }
+        let mut taken = self.titles(slug)?;
+        taken.remove(from);
+        let title = text::unique(&wanted, &taken, " ");
+        self.store
+            .rename(&path::topic(slug, from), &path::topic(slug, &title))?;
+        self.amend(slug, |meta| {
+            match meta.topics.iter_mut().find(|topic| *topic == from) {
+                Some(topic) => topic.clone_from(&title),
+                None => meta.topics.push(title.clone()),
+            }
+        })?;
+        Ok(title)
+    }
+
+    pub fn trash_topic(&self, slug: &str, title: &str) -> Result<()> {
+        let stamp = time::iso(time::now()).replace([':', '.'], "-");
+        let away = path::join(&[
+            path::TRASH,
+            &format!("{stamp}-{slug}"),
+            &format!("{title}.md"),
+        ]);
+        self.store.rename(&path::topic(slug, title), &away)?;
+        self.amend(slug, |meta| meta.topics.retain(|topic| topic != title))
+    }
+
+    fn titles(&self, slug: &str) -> Result<HashSet<String>> {
+        Ok(self
+            .topics(slug)?
+            .into_iter()
+            .map(|topic| topic.title)
+            .collect())
     }
 
     pub fn write_topic(&self, slug: &str, title: &str, body: &str) -> Result<Topic> {

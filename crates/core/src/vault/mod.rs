@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::store::{Entry, Store};
-use crate::{Result, path};
+use crate::{Result, path, text};
 
 pub use blends::{Change, Cover, Origin};
 pub use board::Added;
@@ -53,6 +53,20 @@ impl Vault {
             return Ok(());
         }
         self.store.write(path, text.as_bytes())
+    }
+
+    fn lodge(&self, dir: &str, name: &str, data: &[u8]) -> Result<String> {
+        let (base, ext) = path::split(name);
+        let base: String = text::slug(base)
+            .unwrap_or_default()
+            .chars()
+            .take(40)
+            .collect();
+        let base = if base.is_empty() { "imagem" } else { &base };
+        let ext = if ext.is_empty() { "png" } else { ext }.to_lowercase();
+        let name = text::unique_file(&format!("{base}.{ext}"), &self.taken(dir)?);
+        self.store.write(&path::join(&[dir, &name]), data)?;
+        Ok(name)
     }
 
     fn taken(&self, path: &str) -> Result<HashSet<String>> {

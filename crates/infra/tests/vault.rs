@@ -229,3 +229,48 @@ fn a_comment_is_answered_reopened_and_dropped() {
     assert_eq!(vault.comments(&slug, 1).len(), 1);
     assert!(vault.drop_comment(&slug, 1, "nada").is_err());
 }
+
+#[test]
+fn a_topic_is_written_renamed_and_thrown_away() {
+    let room = Room::new("topics");
+    let vault = &room.vault;
+    let slug = vault.create("Loja", Kind::App).unwrap().slug;
+    let titles = || -> Vec<String> {
+        vault
+            .topics(&slug)
+            .unwrap()
+            .into_iter()
+            .map(|topic| topic.title)
+            .collect()
+    };
+    let first = vault.new_topic(&slug).unwrap().title;
+    let second = vault.new_topic(&slug).unwrap().title;
+    assert_eq!(titles(), ["Visão geral", "Sem título", "Sem título 2"]);
+    vault.write_topic(&slug, &first, "oi").unwrap();
+    assert_eq!(
+        vault.rename_topic(&slug, &first, "Cores: base").unwrap(),
+        "Cores base"
+    );
+    assert_eq!(
+        vault.rename_topic(&slug, &second, "Cores base").unwrap(),
+        "Cores base 2"
+    );
+    assert_eq!(titles(), ["Visão geral", "Cores base", "Cores base 2"]);
+    assert_eq!(room.text("loja/briefing/Cores base.md"), "oi");
+    vault.trash_topic(&slug, "Cores base").unwrap();
+    assert_eq!(titles(), ["Visão geral", "Cores base 2"]);
+    let bin = fs::read_dir(room.root.join(".lixeira"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    assert!(bin.path().join("Cores base.md").exists());
+    assert_eq!(
+        vault.sketch(&slug, "Foto 1.PNG", b"a").unwrap(),
+        "assets/foto-1.png"
+    );
+    assert_eq!(
+        vault.sketch(&slug, "foto-1.png", b"b").unwrap(),
+        "assets/foto-1-2.png"
+    );
+}

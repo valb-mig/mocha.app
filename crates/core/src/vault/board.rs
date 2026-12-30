@@ -167,17 +167,7 @@ impl Vault {
                 return Ok((entry.name.clone(), true));
             }
         }
-        let (base, ext) = path::split(&image.name);
-        let base: String = text::slug(base)
-            .unwrap_or_default()
-            .chars()
-            .take(40)
-            .collect();
-        let base = if base.is_empty() { "imagem" } else { &base };
-        let ext = if ext.is_empty() { "png" } else { ext }.to_lowercase();
-        let taken = entries.into_iter().map(|entry| entry.name).collect();
-        let name = text::unique_file(&format!("{base}.{ext}"), &taken);
-        self.store.write(&path::join(&[&dir, &name]), &image.data)?;
+        let name = self.lodge(&dir, &image.name, &image.data)?;
         Ok((name, false))
     }
 

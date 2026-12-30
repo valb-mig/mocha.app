@@ -27,6 +27,7 @@ interface IdeaUi {
   device?: Device
   /** Modo de revisao no visor: marcar areas e comentar. */
   review?: boolean
+  listHidden?: boolean
 }
 
 interface Nav {

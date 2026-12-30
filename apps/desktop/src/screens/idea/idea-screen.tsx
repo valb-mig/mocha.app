@@ -12,6 +12,7 @@ import { RenameDialog } from '../ideas'
 import { BlendViewer } from './blend-viewer'
 import { BlendsPanel } from './blends-panel'
 import { ReferencesPane } from './references'
+import { find } from './screen-list'
 import { TopicPane } from './topic-pane'
 import { TopicsSidebar } from './topics'
 
@@ -34,18 +35,28 @@ export function IdeaScreen({ slug }: { slug: string }) {
   const selected = topics?.find((t) => t.title === ui.topic)?.title ?? topics?.[0]?.title
   const expanded = !!ui.expanded && !!ui.blend
 
-  const openBlend = (open: OpenBlend) => {
-    patch({ blend: open })
-    // Abrir um blend no painel estreito pede espaco: cresce ate a metade.
+  const widen = () => {
     const size = blendsPanel.current?.getSize()
     if (size && size.asPercentage < 48) blendsPanel.current?.resize('50%')
+  }
+  const openBlend = (open: OpenBlend) => {
+    patch({ blend: open })
+    widen()
   }
   const closeBlend = useCallback(() => patch({ blend: undefined, expanded: false }), [patch])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || isTyping(e.target) || inDialog(e.target)) return
       const current = useNav.getState().ui[slug]
+      const search = (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !isTyping(e.target))
+      if (search && !inDialog(e.target)) {
+        e.preventDefault()
+        patch({ blend: { ...current?.blend, tab: 'screens' }, listHidden: false })
+        if (!current?.blend) widen()
+        find()
+        return
+      }
+      if (e.key !== 'Escape' || isTyping(e.target) || inDialog(e.target)) return
       if (current?.expanded) patch({ expanded: false })
       else if (current?.blend) patch({ blend: undefined })
     }

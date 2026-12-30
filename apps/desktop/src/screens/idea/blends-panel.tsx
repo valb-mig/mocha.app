@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { ChevronDown, ChevronRight, Copy, FolderOpen, MessageSquare, Monitor, MoreHorizontal, Plus, Sparkles, SquareDashed, Trash2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
-import type { BlendVersion } from '@mocha/core'
+import type { BlendVersion, Screen } from '@mocha/core'
 import { Confirm } from '@/components/confirm'
 import { FramePreview } from '@/components/frame-preview'
+import { Shot } from '@/components/shot'
 import { Button } from '@/components/ui/button'
 import { Menu, MenuItem, MenuSeparator } from '@/components/ui/menu'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -13,7 +14,8 @@ import { backend } from '@/lib/backend'
 import { cn } from '@/lib/cn'
 import { useNav, type OpenBlend } from '@/lib/nav'
 import { timeAgo } from '@/lib/time'
-import { keys, queryClient, useBlendTick, useBlends, useComments, useIdea, vault } from '@/lib/vault'
+import { keys, queryClient, useBlends, useComments, useIdea, vault } from '@/lib/vault'
+import { arrange } from './screen-list'
 
 export async function createVersion(slug: string, from?: number | 'empty', kit?: boolean): Promise<BlendVersion> {
   const blend = await vault.createBlend(slug, { from, kit })
@@ -102,7 +104,7 @@ function VersionSection({
 }) {
   const [open, setOpen] = useState(latest)
   const [trashing, setTrashing] = useState(false)
-  const tick = useBlendTick(slug, blend.version)
+  const screens = blend.screens.filter((s) => s.status !== 'discarded')
   const comments = useComments(slug, blend.version).data?.filter((c) => !c.resolvedAt).length ?? 0
 
   return (
@@ -122,7 +124,8 @@ function VersionSection({
             v{blend.version}
           </span>
         </button>
-        <span className="truncate text-[12px] text-faint">
+        {blend.title && <span className="min-w-0 truncate text-[12.5px] text-soft">{blend.title}</span>}
+        <span className="shrink-0 text-[12px] text-faint">
           {blend.basedOn ? `de v${blend.basedOn} · ` : ''}
           {timeAgo(blend.createdAt)}
         </span>
@@ -142,7 +145,7 @@ function VersionSection({
         )}
         <span className={cn('flex items-center gap-1 text-[12px] text-faint', !comments && 'ml-auto')}>
           <Monitor className="size-3.5" />
-          {blend.screens.length}
+          {screens.length}
         </span>
         <Menu
           align="end"
@@ -173,21 +176,10 @@ function VersionSection({
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             className="overflow-hidden"
           >
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3 px-4 pt-1 pb-4">
-              {blend.screens.map((s) => (
-                <button
-                  key={s.file}
-                  onClick={() => onOpen({ version: latest ? undefined : blend.version, screen: s.file, tab: 'screens' })}
-                  className="group/thumb text-left"
-                >
-                  <div className="overflow-hidden rounded-lg border border-line transition-[border-color,transform] duration-200 group-hover/thumb:-translate-y-0.5 group-hover/thumb:border-line-strong">
-                    <FramePreview path={s.path} tick={tick} mode="thumb" />
-                  </div>
-                  <div className="mt-1.5 truncate px-0.5 text-[12px] text-muted group-hover/thumb:text-soft">{s.title}</div>
-                </button>
-              ))}
-              {!blend.screens.length && <div className="col-span-full py-3 text-[12px] text-faint">Sem telas</div>}
-            </div>
+            <Thumbs
+              screens={screens}
+              onOpen={(file) => onOpen({ version: latest ? undefined : blend.version, screen: file, tab: 'screens' })}
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -203,6 +195,43 @@ function VersionSection({
         }}
       />
     </section>
+  )
+}
+
+function Thumbs({ screens, onOpen }: { screens: Screen[]; onOpen: (file: string) => void }) {
+  if (!screens.length) return <div className="px-4 pt-1 pb-4 text-[12px] text-faint">Sem telas</div>
+  const { fresh, groups, loose } = arrange(screens)
+  const sections = [
+    ...(fresh.length ? [{ name: 'Novas nesta versão', screens: fresh, full: true }] : []),
+    ...groups.map((g) => ({ name: g.name, screens: g.screens, full: false })),
+    ...(loose.length ? [{ name: groups.length ? 'Outras' : '', screens: loose, full: true }] : []),
+  ]
+  return (
+    <div className="space-y-4 px-4 pt-1 pb-4">
+      {sections.map((section) => (
+        <div key={section.name}>
+          {section.name && (
+            <div className="mb-2 text-[10.5px] font-medium tracking-[0.08em] text-faint uppercase">{section.name}</div>
+          )}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
+            {section.screens.map((s) => (
+              <button key={s.file} onClick={() => onOpen(s.file)} className="group/thumb text-left">
+                <div className="overflow-hidden rounded-lg border border-line transition-[border-color,transform] duration-200 group-hover/thumb:-translate-y-0.5 group-hover/thumb:border-line-strong">
+                  <Shot
+                    path={s.path}
+                    stamp={s.updatedAt}
+                    fallback={<FramePreview path={s.path} tick={s.updatedAt} mode="thumb" />}
+                  />
+                </div>
+                <div className="mt-1.5 truncate px-0.5 text-[12px] text-muted group-hover/thumb:text-soft">
+                  {section.full ? s.title : s.label}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }
 

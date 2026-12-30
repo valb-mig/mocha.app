@@ -55,26 +55,25 @@ export const useComments = (slug: string, v: number) =>
 export const useBlendAssets = (slug: string, v: number) =>
   useQuery({ queryKey: keys.assets(slug, v), queryFn: () => vault.listBlendAssets(slug, v) })
 
-/**
- * Contador por pasta de versao: cada mudanca la dentro troca a URL dos iframes
- * e recarrega o blend na tela, inclusive quando quem escreveu foi um agente.
- */
 interface Ticks {
   ticks: Record<string, number>
-  bump(dirs: string[]): void
+  bump(paths: string[]): void
 }
 export const useTicks = create<Ticks>((set) => ({
   ticks: {},
-  bump: (dirs) =>
+  bump: (paths) =>
     set((s) => {
       const ticks = { ...s.ticks }
-      for (const d of dirs) ticks[d] = (ticks[d] ?? 0) + 1
+      for (const p of paths) ticks[p] = (ticks[p] ?? 0) + 1
       return { ticks }
     }),
 }))
 
 export const useBlendTick = (slug: string, version: number) =>
   useTicks((s) => s.ticks[blendDir(slug, version)] ?? 0)
+
+export const useScreenTick = (path: string) =>
+  useTicks((s) => (s.ticks[path] ?? 0) + (s.ticks[path.slice(0, path.lastIndexOf('/'))] ?? 0))
 
 type Listener = (paths: string[]) => void
 const listeners = new Set<Listener>()
@@ -87,18 +86,18 @@ export function onVaultChange(cb: Listener) {
 
 /** Arquivos da versao que nao aparecem nas telas. */
 const QUIET = /^ideias\/[^/]+\/blends\/v\d+\/(comentarios\.json|notas\.md|blend\.json)$/
+const SCREEN = /^ideias\/[^/]+\/blends\/v\d+\/[^/]+\.html$/
 
 export function startVaultSync() {
   return backend.onChange((paths) => {
     const slugs = new Set<string>()
-    const dirs = new Set<string>()
+    const stale = new Set<string>()
     const generated = new Map<string, { slug: string; version: number; tokens: boolean; components: boolean; parts: boolean }>()
     for (const p of paths) {
       const slug = slugFromPath(p)
       if (slug) slugs.add(slug)
       const m = /^(ideias\/[^/]+\/blends\/v\d+)(\/|$)/.exec(p)
-      // Comentar ou anotar nao muda a tela: recarregar perderia a rolagem da revisao.
-      if (m?.[1] && !QUIET.test(p)) dirs.add(m[1])
+      if (m?.[1] && !QUIET.test(p)) stale.add(SCREEN.test(p) ? p : m[1])
       // Agente que escreve direto no disco nao regenera os gerados: o app regenera.
       const g = /^ideias\/([^/]+)\/blends\/v(\d+)\/(tokens\.json$|icones\/|componentes\/|partes\/)/.exec(p)
       if (g) {
@@ -120,7 +119,7 @@ export function startVaultSync() {
       void queryClient.invalidateQueries({ queryKey: keys.ideas })
     }
     for (const slug of slugs) void queryClient.invalidateQueries({ queryKey: keys.idea(slug) })
-    if (dirs.size) useTicks.getState().bump([...dirs])
+    if (stale.size) useTicks.getState().bump([...stale])
     for (const l of listeners) l(paths)
   })
 }

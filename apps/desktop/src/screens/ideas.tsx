@@ -5,6 +5,7 @@ import { normalize, type IdeaKind, type IdeaSummary } from '@mocha/core'
 import { Confirm } from '@/components/confirm'
 import { Dropzone } from '@/components/dropzone'
 import { Logo } from '@/components/logo'
+import { Shot } from '@/components/shot'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -168,7 +169,7 @@ function IdeaCard({ idea, onOpen }: { idea: IdeaSummary; onOpen: () => void }) {
           className="group relative overflow-hidden rounded-xl border border-line bg-panel text-left transition-colors hover:border-line-strong"
         >
           <div className="relative border-b border-line">
-            <Cover key={idea.cover ? coverUrl(idea.cover) : 'sem-capa'} idea={idea} />
+            <Cover idea={idea} />
           </div>
           <div className="p-4">
             <div className="truncate font-serif text-[17px] font-medium tracking-[-0.01em] text-fg">{idea.name}</div>
@@ -215,33 +216,10 @@ function IdeaCard({ idea, onOpen }: { idea: IdeaSummary; onOpen: () => void }) {
   )
 }
 
-/** A data da versao entra na URL: blend mudou, sai um print novo. */
-const coverUrl = (cover: NonNullable<IdeaSummary['cover']>) =>
-  `${backend.fileUrl(cover.path)}?capa&v=${Math.round(cover.updatedAt)}`
-
-/**
- * Print da primeira tela do blend mais novo, tirado pelo lado nativo (`?capa`)
- * e guardado em JPEG pequeno: a lista nao roda HTML nem animacao de nenhum
- * blend. Sem blend, ou sem print (fora do Linux, ou a tela nao abriu), o
- * monograma.
- */
 function Cover({ idea }: { idea: IdeaSummary }) {
-  const [state, setState] = useState<'loading' | 'ok' | 'failed'>('loading')
-  if (!idea.cover || state === 'failed') return <Placeholder name={idea.name} />
-  return (
-    <div className="relative aspect-[16/10] bg-raised">
-      <img
-        src={coverUrl(idea.cover)}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        draggable={false}
-        onLoad={() => setState('ok')}
-        onError={() => setState('failed')}
-        className={cn('absolute inset-0 size-full object-cover object-top', state !== 'ok' && 'invisible')}
-      />
-    </div>
-  )
+  const placeholder = <Placeholder name={idea.name} />
+  if (!idea.cover) return placeholder
+  return <Shot path={idea.cover.path} stamp={idea.cover.updatedAt} fallback={placeholder} />
 }
 
 /** Sem blend ainda: monograma sobre listras, para cada ideia ter cara propria. */

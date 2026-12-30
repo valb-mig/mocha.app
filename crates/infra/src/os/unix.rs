@@ -16,7 +16,7 @@ pub const BROWSERS: [&str; 7] = [
 
 const WRAP: &str = r#"profile=$1; shift
 "$@" 3<&0 4>&1 </dev/null >/dev/null 2>&1
-rm -rf "$profile""#;
+rm -rf "$profile" || { sleep 1; rm -rf "$profile"; }"#;
 
 pub fn config() -> Option<PathBuf> {
     if cfg!(target_os = "macos") {

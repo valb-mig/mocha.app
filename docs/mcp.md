@@ -17,14 +17,15 @@ O vault que o MCP usa: `MOCHA_VAULT` > pasta escolhida no app > `~/Mocha`.
 | --- | --- |
 | `buscar_ideia` | acha a ideia pelo nome, título de tópico ou texto do briefing |
 | `listar_ideias` | todas, da mais recente para a mais antiga |
-| `ler_ideia` | briefing completo, referências visuais, versões e caminhos |
+| `ler_ideia` | briefing completo, referências visuais, versões (com o nome e quantas telas novas) e caminhos |
 | `criar_ideia` | ideia nova, aplicação ou peça única (logo, ícone, cartaz) |
 | `escrever_topico` | cria ou substitui um tópico do briefing |
 | `adicionar_referencia` | junta ao quadro uma imagem da web, por link da imagem ou da página, numa pasta se quiser |
 | `ler_referencias` | as pastas do quadro com quantas imagens cada uma tem, ou as imagens de uma pasta só |
 | `mover_referencia` | leva uma imagem, com nota e link, para outra pasta (criada se faltar) |
-| `ler_blend` | telas e componentes (HTML), tokens, notas, arquivos e avisos de uma versão |
-| `criar_blend` | próxima versão, copiando a mais nova (ou do zero, com o kit de componentes ou só com a base) |
+| `ler_blend` | mapa de uma versão: telas por grupo (estado e quais são novas), componentes, partes, tokens, notas e avisos; HTML só dos `arquivos` pedidos (ou de tudo com `incluir_html`) |
+| `criar_blend` | próxima versão, copiando a mais nova menos as telas descartadas (ou do zero, com o kit de componentes ou só com a base) |
+| `organizar_telas` | grupo e estado (escolhida, descartada, aberta) das telas de uma versão |
 | `escrever_arquivo_blend` | tela, componente, svg ou notas dentro de uma versão; devolve os avisos de coerência do arquivo |
 | `verificar_blend` | regenera o `componentes.css` e lista os componentes e o que foge de "tela arruma, componente pinta" |
 | `definir_tokens` | paleta, fontes, raios, espaços, sombras e a biblioteca de ícones; regenera o `tokens.css` |

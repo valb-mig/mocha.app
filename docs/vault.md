@@ -26,8 +26,8 @@ Tudo que o mocha guarda é arquivo comum numa pasta, `~/Mocha` por padrão. O me
           status.html          markup que se repete entre telas, com {{parâmetros}} e <slot>
         partes.js              gerado das partes; monta cada <mocha-parte> na tela
         index.html             uma tela por .html; o <title> vira o nome da tela
-        notas.md               o que mudou nesta versão
-        blend.json             data e versão de origem
+        notas.md               o que mudou nesta versão; a 1ª linha é o nome da versão
+        blend.json             data, versão de origem, grupo e estado das telas
         comentarios.json       comentários de revisão nas telas desta versão
         assets/                svgs, imagens, fontes
   .lixeira/                    nada é apagado de vez; vem para cá
@@ -123,6 +123,28 @@ Trocar de biblioteca não converte os ícones já guardados: o agente busca cada
 ## Telas
 
 Cada `.html` da versão é uma tela, montada com os componentes (`<link rel="stylesheet" href="tokens.css">` e `<link rel="stylesheet" href="componentes.css">`). O visor mostra a tela em desktop (1440px), tablet (834px) ou celular (390px); uma ideia multiplataforma usa media queries na mesma tela em vez de um arquivo por dispositivo.
+
+Cada versão copia as telas da anterior, então a lista cresce. O visor organiza assim:
+
+- **Grupo**: o `<title>` segue `Grupo · Opção · Nome` (`Biblioteca · A · Capas vazando`), e a tela entra no grupo do que vem antes do primeiro ` · `. Grupo com uma tela só aparece solto, no fim.
+- **Novas nesta versão**: telas criadas ou mudadas depois que a versão foi criada (o arquivo é mais novo que o `createdAt` do `blend.json`). Aparecem no topo, com um ponto.
+- **Escolhida e descartada**: pelo menu da tela (ou clique direito), ou pelo `organizar_telas` do MCP. Descartada some da lista e do painel, sai dos avisos de coerência e não vai para a próxima versão; o arquivo continua na versão dela.
+- **Busca**: `Ctrl K` ou `/` abre a lista com o campo de busca; setas escolhem e `Enter` abre.
+- **Versões**: o seletor mostra cada versão com o nome tirado da primeira linha do `notas.md` (`# v41 · Biblioteca`).
+
+```json
+{
+  "createdAt": "2026-12-16T14:32:32.007Z",
+  "basedOn": 40,
+  "screens": {
+    "biblioteca-b.html": { "status": "chosen" },
+    "biblioteca-a.html": { "status": "discarded" },
+    "fila-lista.html": { "group": "Fila" }
+  }
+}
+```
+
+O app guarda o texto lido de cada arquivo junto da data e do tamanho dele e só relê o que mudou. Mudou uma tela, só o iframe dela recarrega; tokens, componentes, partes e assets recarregam todas. As miniaturas do painel de blends são prints (`?capa`), como as capas da lista de ideias.
 
 ## Comentários de revisão
 

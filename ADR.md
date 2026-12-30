@@ -87,3 +87,11 @@
 **Decisão.** O visor mostra um print da tela e só liga a transmissão ao vivo quando o usuário interage: o Chrome manda quadros JPEG por CDP e recebe ponteiro, rolagem e texto pelo mesmo pipe. Um protótipo em GPUI mostrou uma página simples, rolando, a 48 a 60 quadros por segundo em 1440×900 com uma GPU Intel UHD 630.
 
 **Consequências.** O usuário e o agente passam a ver a tela no mesmo motor, e o HTML de um agente nunca roda dentro do processo do app. Com a tela viva são ~100 MB da janela e ~400 MB do Chrome, que fecha depois de dois minutos parado. O app exige um Chrome, Chromium, Brave ou Edge instalado. Durante a rolagem a decodificação dos quadros ocupa perto de um núcleo.
+
+## ADR-012: O agente vê o movimento e usa a tela
+
+**Contexto.** O agente escrevia animação e JS sem ver o resultado: só recebia um print parado. Nas versões mais novas de 35 ideias não havia nada que se arrasta, e as durações das animações eram soltas. Quem usa o mocha é dev, não designer, e depende do agente para acertar isso.
+
+**Decisão.** `ver_animacao` segura as animações CSS, as da Web Animations e as de SVG no primeiro quadro, leva cada uma a instantes exatos e devolve uma tira enquadrada no que se move. O que é desenhado por JS quadro a quadro não dá para segurar, e sai em tempo real, com aviso. `usar_tela` manda entrada de verdade pelo Chrome, inclusive o arrastar nativo do HTML5. `gerar_icone_app` grava o ícone nos formatos que os aplicativos do usuário usam. As regras ficam nos tópicos `movimento` e `desenho` do guia. Tudo isso só existe no MCP em Rust.
+
+**Consequências.** Uma chamada devolve uma imagem só, com todos os quadros ou passos, em vez de uma por quadro. O guia recomenda durações e propriedades que não pesam, e a ferramenta avisa quando a tela foge disso.

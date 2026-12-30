@@ -35,6 +35,9 @@ O vault que o MCP usa: `MOCHA_VAULT` > pasta escolhida no app > `~/Mocha`.
 | `resolver_comentario` | marca um comentário como resolvido, com uma resposta curta do que mudou |
 | `guia` | as regras de um assunto: `blend`, `peca`, `comentarios` ou `referencias` |
 | `ver_tela` | print PNG de uma tela, da vitrine de um componente ou de uma parte, em um ou mais dispositivos (desktop, tablet, mobile), só a primeira dobra ou a página inteira |
+| `ver_animacao` | tira de quadros com o tempo de cada um, da entrada da tela ou do que um gesto provoca, e a lista das animações com avisos do que pesa (só no MCP em Rust) |
+| `usar_tela` | clica, passa o mouse, arrasta, digita, aperta tecla e rola, com um print por passo e os erros de JS da página (só no MCP em Rust) |
+| `gerar_icone_app` | de um SVG quadrado, grava `assets/icone/` com PNG de 16 a 512, `.ico` e, com um símbolo de uma cor, `black.svg` e `white.svg` (só no MCP em Rust) |
 | `inspecionar_tela` | mede a tela em um ou mais dispositivos e lista rolagem lateral, conteúdo fora da tela, bloco espremido, texto cortado, sobreposição, imagem ou fonte que não carregou |
 
 O parâmetro `ideia` aceita slug, nome ou um pedaço do nome: dá para mencionar a ideia no chat e o agente acha.

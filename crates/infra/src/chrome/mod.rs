@@ -1,0 +1,116 @@
+mod page;
+mod pipe;
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+use std::{env, fs, process};
+
+use mocha_core::blend::device::Device;
+use mocha_core::{Error, Result};
+use serde_json::Value;
+
+use crate::os;
+use page::Page;
+use pipe::Pipe;
+
+pub use page::Shot;
+
+const IDLE: Duration = Duration::from_secs(120);
+const FLAGS: [&str; 8] = [
+    "--headless=new",
+    "--remote-debugging-pipe",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-gpu",
+    "--hide-scrollbars",
+    "--mute-audio",
+    "about:blank",
+];
+
+#[derive(Clone, Default)]
+pub struct Chrome {
+    slot: Arc<Mutex<Option<Open>>>,
+}
+
+struct Open {
+    pipe: Arc<Pipe>,
+    used: Instant,
+}
+
+impl Chrome {
+    pub fn shot(&self, url: &str, device: Device, full: bool) -> Result<Shot> {
+        Page::open(self.pipe()?, url, device)?.shot(full)
+    }
+
+    pub fn inspect(&self, url: &str, device: Device) -> Result<Value> {
+        Page::open(self.pipe()?, url, device)?.inspect()
+    }
+
+    pub fn close(&self) {
+        let open = self
+            .slot
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(open) = open {
+            open.pipe.close();
+        }
+    }
+
+    fn pipe(&self) -> Result<Arc<Pipe>> {
+        let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(open) = slot.as_mut().filter(|open| open.pipe.alive()) {
+            open.used = Instant::now();
+            return Ok(open.pipe.clone());
+        }
+        let pipe = Arc::new(Pipe::open(&locate()?, &FLAGS)?);
+        *slot = Some(Open {
+            pipe: pipe.clone(),
+            used: Instant::now(),
+        });
+        let watched = self.clone();
+        let watch = pipe.clone();
+        thread::spawn(move || watched.rest(&watch));
+        Ok(pipe)
+    }
+
+    fn rest(&self, watched: &Arc<Pipe>) {
+        let mut left = IDLE;
+        while !left.is_zero() {
+            thread::sleep(left);
+            let slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+            match slot
+                .as_ref()
+                .filter(|open| Arc::ptr_eq(&open.pipe, watched))
+            {
+                Some(open) => left = IDLE.saturating_sub(open.used.elapsed()),
+                None => return,
+            }
+        }
+        self.close();
+    }
+}
+
+fn locate() -> Result<PathBuf> {
+    if let Some(given) = env::var_os("MOCHA_CHROME").filter(|given| !given.is_empty()) {
+        return Ok(given.into());
+    }
+    let dirs = env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<PathBuf> = env::split_paths(&dirs).collect();
+    let named = os::BROWSERS
+        .iter()
+        .flat_map(|name| dirs.iter().map(move |dir| dir.join(name)));
+    let mut places = named.chain(os::browsers());
+    places.find(|place| place.is_file()).ok_or_else(|| {
+        Error::new("nenhum Chrome ou Chromium no sistema. Instale um deles ou aponte o executável em MOCHA_CHROME.")
+    })
+}
+
+fn profile() -> Result<PathBuf> {
+    let stamp = mocha_core::time::now() as u64;
+    let dir = env::temp_dir().join(format!("mocha-chrome-{}-{stamp}", process::id()));
+    fs::create_dir(&dir)?;
+    Ok(dir)
+}

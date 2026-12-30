@@ -1,0 +1,183 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::{env, fs, process};
+
+use mocha_core::blend::Status;
+use mocha_core::board::Note;
+use mocha_core::idea::Kind;
+use mocha_core::vault::{Change, Origin};
+use mocha_core::web::{Image, Web};
+use mocha_core::{Error, Result, Vault};
+use mocha_infra::disk::Disk;
+
+struct Room {
+    vault: Vault,
+    root: PathBuf,
+}
+
+impl Room {
+    fn new(name: &str) -> Self {
+        let root = env::temp_dir().join(format!("mocha-test-{}-{name}", process::id()));
+        let vault = Vault::open(Arc::new(Disk::new(root.clone()))).unwrap();
+        Self { vault, root }
+    }
+
+    fn text(&self, path: &str) -> String {
+        fs::read_to_string(self.root.join("ideias").join(path)).unwrap()
+    }
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+struct Still;
+
+impl Web for Still {
+    fn image(&self, _: &str, link: Option<&str>) -> Result<Image> {
+        let link = link.map(str::to_owned);
+        Ok(Image {
+            name: "Foto Boa.PNG".into(),
+            data: vec![1, 2, 3],
+            link,
+        })
+    }
+
+    fn icons(&self, _: &str, _: &str) -> Result<Vec<String>> {
+        Err(Error::new("sem rede"))
+    }
+
+    fn icon(&self, _: &str, _: &str) -> Result<String> {
+        Err(Error::new("sem rede"))
+    }
+}
+
+const SCREEN: &str = "<title>Fila · A</title><link rel=\"stylesheet\" href=\"componentes.css\">";
+
+#[test]
+fn a_new_version_leaves_discarded_screens_behind() {
+    let room = Room::new("carry");
+    let vault = &room.vault;
+    let slug = vault.create("Loja", Kind::App).unwrap().slug;
+    vault
+        .create_blend(&slug, Origin::Starter { kit: true }, "")
+        .unwrap();
+    for file in ["a.html", "b.html"] {
+        vault.write(&slug, 1, file, SCREEN).unwrap();
+    }
+    let mark = |file: &str, status| Change {
+        file: file.into(),
+        group: None,
+        status: Some(Some(status)),
+    };
+    let marks = vec![
+        mark("a.html", Status::Chosen),
+        mark("b.html", Status::Discarded),
+    ];
+    vault.organize(&slug, 1, marks).unwrap();
+
+    let next = vault
+        .create_blend(&slug, Origin::Newest, "# v2 · Dois")
+        .unwrap();
+    let files: Vec<&str> = next
+        .screens
+        .iter()
+        .map(|screen| screen.file.as_str())
+        .collect();
+    assert_eq!(files, ["index.html", "a.html"]);
+    assert_eq!(
+        (next.version, next.based, next.title.as_deref()),
+        (2, Some(1), Some("Dois"))
+    );
+    assert!(next.screens.iter().all(|screen| !screen.fresh));
+    assert_eq!(next.screens[1].status, Some(Status::Chosen));
+}
+
+#[test]
+fn the_starter_follows_its_own_rules() {
+    let room = Room::new("starter");
+    for (name, kind, kit) in [("App", Kind::App, true), ("Selo", Kind::Piece, true)] {
+        let slug = room.vault.create(name, kind).unwrap().slug;
+        room.vault
+            .create_blend(&slug, Origin::Starter { kit }, "")
+            .unwrap();
+        let issues = room.vault.check(&slug, 1).unwrap();
+        assert!(issues.is_empty(), "{name}: {issues:?}");
+    }
+}
+
+#[test]
+fn generated_files_follow_their_sources() {
+    let room = Room::new("built");
+    let slug = room.vault.create("Loja", Kind::App).unwrap().slug;
+    room.vault
+        .create_blend(&slug, Origin::Starter { kit: false }, "")
+        .unwrap();
+    let parts = room.root.join("ideias/loja/blends/v1/partes");
+    fs::create_dir_all(&parts).unwrap();
+    fs::write(parts.join("topo.html"), "<body><b>oi</b></body>").unwrap();
+    room.vault.build(&slug, 1).unwrap();
+    assert!(
+        room.text("loja/blends/v1/partes.js")
+            .contains("\"topo\": \"<b>oi</b>\"")
+    );
+    room.vault
+        .add_icon(&slug, 1, "Estrela Cheia", "<svg/>".into())
+        .unwrap();
+    assert!(
+        room.text("loja/blends/v1/tokens.css")
+            .contains("--icon-estrela-cheia: url(")
+    );
+    assert!(room.vault.write(&slug, 1, "partes.js", "x").is_err());
+    assert!(room.vault.write(&slug, 1, "../v9.html", "x").is_err());
+}
+
+#[test]
+fn a_repeated_image_keeps_its_first_note() {
+    let room = Room::new("board");
+    let slug = room.vault.create("Loja", Kind::App).unwrap().slug;
+    let add = |folder: &str, note: &str| {
+        let note = Note {
+            note: Some(note.into()),
+            link: Some("https://a.b/".into()),
+        };
+        room.vault
+            .add_reference(&slug, &Still, "", folder, note)
+            .unwrap()
+    };
+    let first = add("Checkout", "cor");
+    let again = add("checkout", "outra");
+    assert!(!first.existed && again.existed);
+    assert_eq!(again.reference.id, "Checkout/foto-boa.png");
+    assert_eq!(again.reference.note.as_deref(), Some("cor"));
+
+    let moved = room
+        .vault
+        .move_reference(&slug, "Checkout/foto-boa.png", "")
+        .unwrap();
+    assert_eq!(
+        (moved.id.as_str(), moved.note.as_deref()),
+        ("foto-boa.png", Some("cor"))
+    );
+    assert!(
+        !room
+            .root
+            .join("ideias/loja/referencias/Checkout/referencias.json")
+            .exists()
+    );
+}
+
+#[test]
+fn ideas_are_found_by_a_piece_of_the_name() {
+    let room = Room::new("find");
+    for name in ["corvo", "corvo — threads", "Aço personal"] {
+        room.vault.create(name, Kind::App).unwrap();
+    }
+    assert_eq!(room.vault.find("corvo").unwrap(), "corvo");
+    assert_eq!(room.vault.find("aco").unwrap(), "aco-personal");
+    assert_eq!(room.vault.find("threads").unwrap(), "corvo-threads");
+    assert!(room.vault.find("nada").is_err());
+    assert!(room.vault.find("../ideias").is_err());
+}

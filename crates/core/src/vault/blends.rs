@@ -176,6 +176,13 @@ impl Vault {
         Ok(file)
     }
 
+    pub fn attach(&self, slug: &str, version: u32, file: &str, data: &[u8]) -> Result<String> {
+        self.known(slug, version)?;
+        let path = path::within(&inside(slug, version, "assets"), file)?;
+        self.store.write(&path, data)?;
+        Ok(path)
+    }
+
     pub fn build(&self, slug: &str, version: u32) -> Result<()> {
         self.build_components(slug, version)?;
         self.build_parts(slug, version)?;

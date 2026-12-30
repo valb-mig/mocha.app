@@ -3,6 +3,7 @@ pub mod comment;
 pub mod component;
 mod css;
 pub mod device;
+pub mod drawing;
 pub mod icon;
 pub mod part;
 pub mod screen;

@@ -1,6 +1,6 @@
 use std::io::{self, BufRead, Write};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::thread;
+use std::thread::{self, JoinHandle};
 
 use serde_json::{Value, json};
 
@@ -46,6 +46,7 @@ where
     W: Write + Send + 'static,
 {
     let pen = Pen(Arc::new(Mutex::new(output)));
+    let mut pending: Vec<JoinHandle<io::Result<()>>> = Vec::new();
     for line in input.lines() {
         let line = line?;
         if line.trim().is_empty() {
@@ -74,7 +75,10 @@ where
                     Answer::Now(said) => rpc::result(id, told(said)),
                     Answer::Later(wait) => {
                         let (pen, id) = (pen.clone(), id.clone());
-                        thread::spawn(move || pen.write(&rpc::result(&id, told(wait()))));
+                        pending.retain(|answer| !answer.is_finished());
+                        pending.push(thread::spawn(move || {
+                            pen.write(&rpc::result(&id, told(wait())))
+                        }));
                         continue;
                     }
                     Answer::Unknown => rpc::error(id, INVALID, &format!("Unknown tool: {tool}")),
@@ -83,6 +87,9 @@ where
             _ => rpc::unknown(id),
         };
         pen.write(&reply)?;
+    }
+    for answer in pending {
+        let _ = answer.join();
     }
     Ok(())
 }
@@ -108,5 +115,67 @@ fn told(answer: Said) -> Value {
     match answer {
         Ok(content) => json!({ "content": content }),
         Err(why) => json!({ "content": [text(&format!("Erro: {why}"))], "isError": true }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    struct Slow;
+
+    impl Host for Slow {
+        fn guide(&self) -> &str {
+            "guia"
+        }
+
+        fn tools(&self) -> Value {
+            json!([])
+        }
+
+        fn call(&self, tool: &str, _: &Value) -> Answer {
+            match tool {
+                "slow" => Answer::Later(Box::new(|| {
+                    thread::sleep(Duration::from_millis(50));
+                    Ok(vec![text("pronto")])
+                })),
+                "bad" => Answer::Now(Err("quebrou".into())),
+                _ => Answer::Unknown,
+            }
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Paper(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Paper {
+        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().write(data)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn late_answers_still_arrive_after_the_input_ends() {
+        let paper = Paper::default();
+        let ask = |id: u8, tool: &str| {
+            json!({ "id": id, "method": "tools/call", "params": { "name": tool } }).to_string()
+        };
+        let input = [ask(1, "slow"), "{".into(), ask(2, "bad"), ask(3, "none")].join("\n");
+        serve(&Slow, input.as_bytes(), paper.clone()).unwrap();
+        let written = String::from_utf8(paper.0.lock().unwrap().clone()).unwrap();
+        let lines: Vec<Value> = written
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 4);
+        assert_eq!(lines[0]["error"]["code"], GARBLED);
+        assert_eq!(lines[1]["result"]["isError"], true);
+        assert_eq!(lines[2]["error"]["code"], INVALID);
+        assert_eq!(lines[3]["result"]["content"][0]["text"], "pronto");
     }
 }

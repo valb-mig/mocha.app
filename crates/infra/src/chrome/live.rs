@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::sync::mpsc::Receiver;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -24,18 +23,16 @@ pub struct Live {
 
 pub struct Frames {
     page: Arc<Page>,
-    events: Receiver<Value>,
 }
 
 impl Live {
     pub(super) fn open(pipe: Arc<Pipe>, url: &str, device: Device) -> Result<(Self, Frames)> {
         let page = Arc::new(Page::open(pipe, url, device)?);
-        let events = page.events();
         page.send(
             "Page.startScreencast",
             json!({ "format": "jpeg", "quality": QUALITY }),
         )?;
-        Ok((Self { page: page.clone() }, Frames { page, events }))
+        Ok((Self { page: page.clone() }, Frames { page }))
     }
 
     pub fn hover(&self, x: f64, y: f64) -> Result<()> {
@@ -73,10 +70,7 @@ impl Live {
 impl Frames {
     pub fn next(&self) -> Result<Vec<u8>> {
         loop {
-            let event = self
-                .events
-                .recv()
-                .map_err(|_| Error::new("a tela fechou"))?;
+            let event = self.page.recv()?;
             if event["method"] != "Page.screencastFrame" {
                 continue;
             }

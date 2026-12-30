@@ -1,6 +1,10 @@
+mod act;
+mod draw;
+mod film;
 mod live;
 mod page;
 mod pipe;
+mod sheet;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,6 +21,9 @@ use crate::os;
 use page::Page;
 use pipe::Pipe;
 
+pub use act::{Act, Goal, Play};
+pub use draw::SIZES;
+pub use film::{Film, Take};
 pub use live::{Frames, Live, Press};
 pub use page::Shot;
 
@@ -49,6 +56,22 @@ impl Chrome {
 
     pub fn inspect(&self, url: &str, device: Device) -> Result<Value> {
         Page::open(self.pipe()?, url, device)?.inspect()
+    }
+
+    pub fn film(&self, url: &str, device: Device, take: &Take) -> Result<Film> {
+        film::shoot(self.pipe()?, url, device, take)
+    }
+
+    pub fn play(&self, url: &str, device: Device, acts: &[Act]) -> Result<Play> {
+        act::play(self.pipe()?, url, device, acts)
+    }
+
+    pub fn drawing(&self, svg: &str, small: &[u32], symbol: Option<&str>) -> Result<Shot> {
+        draw::drawing(self.pipe()?, svg, small, symbol)
+    }
+
+    pub fn raster(&self, svg: &str) -> Result<Vec<(u32, Vec<u8>)>> {
+        draw::raster(self.pipe()?, svg)
     }
 
     pub fn live(&self, url: &str, device: Device) -> Result<(Live, Frames)> {

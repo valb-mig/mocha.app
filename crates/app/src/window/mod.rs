@@ -1,7 +1,9 @@
+mod briefing;
 mod composer;
 mod controls;
 mod covers;
 mod data;
+mod editor;
 mod frame;
 mod glyph;
 mod header;
@@ -41,8 +43,15 @@ pub fn run(desk: Desk, first: Place) {
             room::bind(cx);
             palette::bind(cx);
             composer::bind(cx);
+            editor::bind(cx);
             cx.bind_keys([KeyBinding::new("ctrl-q", Quit, None)]);
-            cx.on_action(|_: &Quit, cx| cx.quit());
+            cx.on_action(|_: &Quit, cx| {
+                for window in cx.windows() {
+                    window
+                        .update(cx, |_, window, _| window.remove_window())
+                        .ok();
+                }
+            });
             let closing = desk.clone();
             cx.on_window_closed(move |cx, _| {
                 if cx.windows().is_empty() {

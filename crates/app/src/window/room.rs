@@ -18,6 +18,7 @@ use mocha_infra::watch::Watch;
 
 use super::covers::Gallery;
 use super::data::{self, Home, Open};
+use super::editor::Editor;
 use super::glyph::Glyph;
 use super::palette::{self, Chosen, Do, Palette, Pick};
 use super::place::{Names, Place, Step};
@@ -60,9 +61,11 @@ pub struct Room {
     pub chosen: Option<String>,
     pub notice: Option<String>,
     pub list: ListState,
+    pub page: ScrollHandle,
     pub rows: Rc<Vec<Row>>,
     laid: Option<usize>,
     palette: Option<(Entity<Palette>, Subscription)>,
+    pub editor: Option<(Entity<Editor>, Subscription)>,
     focus: FocusHandle,
     frames: Frames,
     moving: Option<Task<()>>,
@@ -85,7 +88,7 @@ impl Room {
         cx.observe_window_bounds(window, Self::moved).detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        let watching = watch(&desk, cx);
+        let watching = watch(&desk, window, cx);
         let mut room = Self {
             desk,
             place: Place::Home,
@@ -102,9 +105,11 @@ impl Room {
             chosen: None,
             notice: None,
             list: ListState::new(0, ListAlignment::Top, OVERDRAW),
+            page: ScrollHandle::new(),
             rows: Rc::default(),
             laid: None,
             palette: None,
+            editor: None,
             focus,
             frames,
             moving: None,
@@ -132,6 +137,7 @@ impl Room {
         if place != self.place {
             self.gallery.update(cx, |gallery, _| gallery.leave());
             self.laid = None;
+            self.editor = None;
         }
         self.place = place;
         if !same {
@@ -252,8 +258,11 @@ impl Room {
         .detach();
     }
 
-    fn changed(&mut self, paths: &[String], cx: &mut Context<Self>) {
+    fn changed(&mut self, paths: &[String], window: &mut Window, cx: &mut Context<Self>) {
         self.read(cx);
+        if let Some((editor, _)) = &self.editor {
+            editor.update(cx, |editor, cx| editor.refresh(window, cx));
+        }
         let Some(slug) = self.place.slug() else {
             return;
         };
@@ -278,6 +287,10 @@ impl Room {
             stage.update(cx, |stage, cx| stage.reload(cx));
         }
         self.enter(cx);
+    }
+
+    pub fn refocus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus.focus(window, cx);
     }
 
     pub fn device_shown(&self) -> Device {
@@ -423,9 +436,9 @@ impl Room {
     }
 }
 
-fn watch(desk: &Desk, cx: &mut Context<Room>) -> Task<()> {
+fn watch(desk: &Desk, window: &mut Window, cx: &mut Context<Room>) -> Task<()> {
     let watch = Watch::new(desk.disk.root());
-    cx.spawn(async move |room, cx| {
+    cx.spawn_in(window, async move |room, cx| {
         let Ok(mut watch) = watch else { return };
         loop {
             let heard = cx.background_spawn(async move {
@@ -436,7 +449,7 @@ fn watch(desk: &Desk, cx: &mut Context<Room>) -> Task<()> {
             watch = back;
             let Some(paths) = paths else { return };
             if room
-                .update(cx, |room, cx| room.changed(&paths, cx))
+                .update_in(cx, |room, window, cx| room.changed(&paths, window, cx))
                 .is_err()
             {
                 return;

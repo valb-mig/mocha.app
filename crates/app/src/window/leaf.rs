@@ -35,7 +35,7 @@ impl Room {
                 .into_any_element();
         };
         let page = match leaf {
-            Leaf::Briefing => self.briefing(&open),
+            Leaf::Briefing => self.briefing(&open, cx),
             Leaf::Notes => self.notes(&open),
             Leaf::System => system(&open),
             Leaf::Board => self.photos(&open, window, cx),
@@ -52,6 +52,7 @@ impl Room {
                     .min_w_0()
                     .h_full()
                     .overflow_y_scroll()
+                    .track_scroll(&self.page)
                     .p_8()
                     .child(page),
             )
@@ -115,37 +116,6 @@ impl Room {
                 .children(stack)
         });
         div().flex().items_start().gap_4().children(stacks)
-    }
-
-    fn briefing(&self, open: &Open) -> Div {
-        let place = self.desk.disk.place(&path::briefing(&open.idea.slug));
-        let written: Vec<_> = open
-            .briefing
-            .iter()
-            .filter(|(_, body)| !body.trim().is_empty())
-            .collect();
-        if written.is_empty() {
-            return none("O briefing está vazio.");
-        }
-        div()
-            .max_w(TEXT)
-            .flex()
-            .flex_col()
-            .gap_8()
-            .children(written.into_iter().map(|(title, body)| {
-                let id = SharedString::from(format!("topic {title}"));
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_3()
-                    .child(
-                        div()
-                            .text_size(theme::size(24.))
-                            .font_bold()
-                            .child(title.clone()),
-                    )
-                    .child(prose(id, body, &place))
-            }))
     }
 
     fn notes(&self, open: &Open) -> Div {
@@ -229,7 +199,7 @@ fn system(open: &Open) -> Div {
         )
 }
 
-fn prose(id: SharedString, body: &str, place: &Path) -> Div {
+pub fn prose(id: SharedString, body: &str, place: &Path) -> Div {
     let place = place.to_owned();
     let shown = TextView::markdown(id, body.to_owned())
         .selectable(true)

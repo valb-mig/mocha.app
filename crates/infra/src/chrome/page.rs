@@ -53,6 +53,7 @@ impl Page {
         let page = Self::blank(pipe, size)?;
         page.send("Page.enable", json!({}))?;
         page.send("Runtime.enable", json!({}))?;
+        page.send("Runtime.addBinding", json!({ "name": "__mochaScroll" }))?;
         if let Some(source) = script {
             page.send(
                 "Page.addScriptToEvaluateOnNewDocument",
@@ -95,10 +96,14 @@ impl Page {
         let (full, height) = self.size;
         let scale = f64::from(width) / f64::from(full);
         let clip = json!({ "x": 0, "y": 0, "width": full, "height": height, "scale": scale });
-        let jpeg = self.capture(json!({ "format": "jpeg", "quality": 82, "clip": clip }))?;
-        STANDARD
-            .decode(jpeg)
-            .map_err(|error| Error(error.to_string()))
+        self.jpeg(json!({ "clip": clip }))
+    }
+
+    pub fn jpeg(&self, mut params: Value) -> Result<Vec<u8>> {
+        params["format"] = "jpeg".into();
+        params["quality"] = 82.into();
+        let jpeg = STANDARD.decode(self.capture(params)?);
+        jpeg.map_err(|error| Error(error.to_string()))
     }
 
     pub fn shut(&self) {

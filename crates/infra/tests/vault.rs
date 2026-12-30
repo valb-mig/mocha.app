@@ -3,6 +3,8 @@ use std::sync::Arc;
 use std::{env, fs, process};
 
 use mocha_core::blend::Status;
+use mocha_core::blend::comment::{Area, Mark, Target};
+use mocha_core::blend::device::Device;
 use mocha_core::board::Note;
 use mocha_core::idea::Kind;
 use mocha_core::vault::{Change, Origin};
@@ -180,4 +182,50 @@ fn ideas_are_found_by_a_piece_of_the_name() {
     assert_eq!(room.vault.find("threads").unwrap(), "corvo-threads");
     assert!(room.vault.find("nada").is_err());
     assert!(room.vault.find("../ideias").is_err());
+}
+
+#[test]
+fn a_comment_is_answered_reopened_and_dropped() {
+    let room = Room::new("comments");
+    let vault = &room.vault;
+    let slug = vault.create("Loja", Kind::App).unwrap().slug;
+    vault
+        .create_blend(&slug, Origin::Starter { kit: false }, "")
+        .unwrap();
+    let add = |text: &str| {
+        let area = Area {
+            x: 1.into(),
+            y: 2.into(),
+            width: 3.into(),
+            height: 4.into(),
+            fixed: None,
+        };
+        let target = Target {
+            selector: "p".into(),
+            text: String::new(),
+            elements: Vec::new(),
+        };
+        vault.add_comment(
+            &slug,
+            1,
+            ("index.html", Device::Mobile),
+            Mark { area, target },
+            text,
+        )
+    };
+    let (first, second) = (add(" menor ").unwrap(), add("maior").unwrap());
+    assert!(add("  ").is_err());
+    assert_ne!(first.id, second.id);
+    assert_eq!(
+        (first.text.as_str(), vault.open_comments(&slug).unwrap()),
+        ("menor", 2)
+    );
+
+    vault.resolve(&slug, 1, &first.id, "feito").unwrap();
+    assert_eq!(vault.open_comments(&slug).unwrap(), 1);
+    vault.reopen(&slug, 1, &first.id).unwrap();
+    assert_eq!(vault.comments(&slug, 1)[0].answer, None);
+    vault.drop_comment(&slug, 1, &second.id).unwrap();
+    assert_eq!(vault.comments(&slug, 1).len(), 1);
+    assert!(vault.drop_comment(&slug, 1, "nada").is_err());
 }

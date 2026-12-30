@@ -24,7 +24,7 @@ use pipe::Pipe;
 pub use act::{Act, Goal, Play};
 pub use draw::SIZES;
 pub use film::{Film, Take};
-pub use live::{Frames, Live, Press};
+pub use live::{Beat, Frames, Live, Press};
 pub use page::Shot;
 
 const IDLE: Duration = Duration::from_secs(120);

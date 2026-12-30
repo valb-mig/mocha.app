@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use mocha_core::blend::comment::{Area, Mark};
 use mocha_core::{Error, Result};
 use serde_json::{Value, json};
 
@@ -11,13 +12,14 @@ use super::page::Page;
 use super::pipe::Pipe;
 
 const QUALITY: u8 = 85;
+const REVIEW: &str = include_str!("review.js");
 const FINISHED: &str = "Promise.race([
   new Promise((done) => setTimeout(done, 15000)),
-  new Promise((done) => setTimeout(done, 300)).then(() =>
+  new Promise((done) => setTimeout(done, 500)).then(() =>
     Promise.allSettled(document.getAnimations()
       .filter((one) => one.playState === 'running' && one.effect.getComputedTiming().endTime !== Infinity)
       .map((one) => one.finished))),
-]).then(() => true)";
+]).then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))))";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
@@ -41,7 +43,7 @@ impl Live {
         url: &str,
         size: (u32, u32),
     ) -> Result<(Self, Frames)> {
-        let page = Arc::new(Page::prepared(pipe, url, size, None)?);
+        let page = Arc::new(Page::prepared(pipe, url, size, Some(REVIEW))?);
         let live = Self {
             chrome,
             page: page.clone(),
@@ -51,18 +53,34 @@ impl Live {
     }
 
     pub fn resume(&self) -> Result<()> {
-        self.page
-            .tell("Page.setWebLifecycleState", json!({ "state": "active" }))?;
-        self.page.tell(
-            "Page.startScreencast",
-            json!({ "format": "jpeg", "quality": QUALITY }),
-        )
+        self.run("window.__mochaReview?.wake()")?;
+        let cast = json!({ "format": "jpeg", "quality": QUALITY });
+        self.page.tell("Page.startScreencast", cast)
     }
 
-    pub fn pause(&self) -> Result<()> {
+    pub fn pause(&self) -> Result<Vec<u8>> {
+        self.run("window.__mochaReview?.rest()")?;
         self.page.tell("Page.stopScreencast", json!({}))?;
+        self.page.jpeg(json!({}))
+    }
+
+    fn run(&self, script: &str) -> Result<()> {
         self.page
-            .tell("Page.setWebLifecycleState", json!({ "state": "frozen" }))
+            .tell("Runtime.evaluate", json!({ "expression": script }))
+    }
+
+    pub fn measure(&self, x: f64, y: f64, width: f64, height: f64) -> Result<Mark> {
+        let script = format!("window.__mochaReview.measure({x}, {y}, {width}, {height})");
+        Ok(serde_json::from_value(self.page.evaluate(&script)?)?)
+    }
+
+    pub fn reveal(&self, area: &Area) -> Result<()> {
+        if area.fixed == Some(true) {
+            return Ok(());
+        }
+        let Area { x, y, height, .. } = area;
+        let script = format!("window.__mochaReview.reveal({x}, {y}, {height})");
+        self.page.evaluate(&script).map(drop)
     }
 
     pub fn finish(&self) -> Result<()> {
@@ -117,20 +135,34 @@ impl Drop for Live {
     }
 }
 
+pub enum Beat {
+    Frame(Vec<u8>),
+    Scroll(f64, f64),
+}
+
 impl Frames {
-    pub fn next(&self) -> Result<Vec<u8>> {
+    pub fn next(&self) -> Result<Beat> {
         loop {
             let event = self.page.recv()?;
-            if event["method"] != "Page.screencastFrame" {
-                continue;
-            }
             let params = &event["params"];
-            let seen = json!({ "sessionId": params["sessionId"] });
-            self.page.tell("Page.screencastFrameAck", seen)?;
-            let data = params["data"].as_str().unwrap_or_default();
-            return STANDARD
-                .decode(data)
-                .map_err(|error| Error(error.to_string()));
+            match event["method"].as_str() {
+                Some("Page.screencastFrame") => {
+                    let seen = json!({ "sessionId": params["sessionId"] });
+                    self.page.tell("Page.screencastFrameAck", seen)?;
+                    let data = STANDARD.decode(params["data"].as_str().unwrap_or_default());
+                    return data
+                        .map(Beat::Frame)
+                        .map_err(|error| Error(error.to_string()));
+                }
+                Some("Runtime.bindingCalled") => {
+                    let told = params["payload"].as_str().unwrap_or_default();
+                    let told: Value = serde_json::from_str(told).unwrap_or_default();
+                    if let (Some(x), Some(y)) = (told["x"].as_f64(), told["y"].as_f64()) {
+                        return Ok(Beat::Scroll(x, y));
+                    }
+                }
+                _ => {}
+            }
         }
     }
 }

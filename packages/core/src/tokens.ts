@@ -48,6 +48,8 @@ export function tokensToCss(tokens: Tokens, icons: { name: string; svg: string }
   block('raios', tokens.radii.map((r) => [tokenVar('radius', r.name), r.value]))
   block('espacos', tokens.spacing.map((s) => [tokenVar('space', s.name), s.value]))
   block('sombras', tokens.shadows.map((s) => [tokenVar('shadow', s.name), s.value]))
+  block('duracoes', (tokens.durations ?? []).map((d) => [tokenVar('duration', d.name), d.value]))
+  block('curvas', (tokens.easings ?? []).map((e) => [tokenVar('ease', e.name), e.value]))
   block(
     tokens.icons ? `icones (${tokens.icons})` : 'icones',
     icons.map((i) => [iconVar(i.name), iconUrl(i.svg)]),

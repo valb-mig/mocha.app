@@ -243,7 +243,7 @@
   },
   {
     "name": "criar_blend",
-    "description": "Cria a proxima versao do blend. Por padrao copia a versao mais nova (tokens, componentes, telas, assets), menos as telas descartadas; \"a_partir_de\": 0 comeca do modelo: tokens, um kit de componentes (base, botao, campo, caixa, alerta, modal) e uma tela que usa so eles. Numa peca unica, o modelo e a base, a prancha, assets/peca.svg e a prancha principal.",
+    "description": "Cria a proxima versao do blend. Por padrao copia a versao mais nova (tokens, componentes, telas, assets), menos as telas descartadas; \"a_partir_de\": 0 comeca do modelo: tokens, um kit de componentes (base, botao, campo, caixa, alerta, modal e gaveta, menu, abas, lista que se ordena, recado) e uma tela que usa so eles. Numa peca unica, o modelo e a base, a prancha, assets/peca.svg e a prancha principal.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -463,7 +463,7 @@
   },
   {
     "name": "definir_tokens",
-    "description": "Substitui os tokens (paleta, fontes, raios, espacos, sombras e a biblioteca de icones em icons) de uma versao e regenera o tokens.css. Mande o conjunto inteiro: o que nao vier some.",
+    "description": "Substitui os tokens (paleta, fontes, raios, espacos, sombras, duracoes, curvas e a biblioteca de icones em icons) de uma versao e regenera o tokens.css. Mande o conjunto inteiro: o que nao vier some.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -620,6 +620,48 @@
               "description": "biblioteca de icones: prefixo do Iconify, ex: \"mdi\", \"lucide\", \"tabler\"",
               "type": "string",
               "pattern": "^[a-z0-9-]+$"
+            },
+            "durations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ]
+              },
+              "description": "duracoes do movimento: rapida (140ms), media (220ms), lenta (360ms); viram var(--duration-*)"
+            },
+            "easings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ]
+              },
+              "description": "curvas: entra e sai, em cubic-bezier(); viram var(--ease-*)"
             }
           }
         }

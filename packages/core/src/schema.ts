@@ -73,6 +73,8 @@ export const TokensSchema = z.object({
   radii: z.array(SizeTokenSchema).default([]),
   spacing: z.array(SizeTokenSchema).default([]),
   shadows: z.array(SizeTokenSchema).default([]),
+  durations: z.array(SizeTokenSchema).optional(),
+  easings: z.array(SizeTokenSchema).optional(),
   icons: z
     .string()
     .regex(/^[a-z0-9-]+$/)

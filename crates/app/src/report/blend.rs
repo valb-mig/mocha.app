@@ -10,11 +10,12 @@ use crate::desk::Desk;
 
 use super::{list, merge, put};
 
-const BUILT: [&str; 7] = [
+const BUILT: [&str; 8] = [
     "tokens.json",
     "tokens.css",
     "componentes.css",
     "partes.js",
+    "interacao.js",
     "notas.md",
     "blend.json",
     "comentarios.json",

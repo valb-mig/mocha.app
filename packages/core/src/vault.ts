@@ -45,6 +45,7 @@ import {
   type ReferenceMeta,
   type ReferencesMeta,
   type Screen,
+  type ScreenStatus,
   type Tokens,
   type Topic,
 } from './schema.ts'
@@ -71,10 +72,31 @@ import {
   type ComponentInfo,
 } from './components.ts'
 import { decodeEntities, fetchReference, type HttpGet } from './web.ts'
+import { notesTitle, screenName } from './screens.ts'
 
 const now = () => new Date().toISOString()
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
 const stamp = () => now().replace(/[:.]/g, '-')
 const DEFAULT_TOPIC = 'Visão geral'
+const SHARED = ['tokens.css', 'componentes.css', 'partes.js']
+
+export interface ScreenChange {
+  file: string
+  group?: string | null
+  status?: ScreenStatus | null
+}
+
+interface TextFile {
+  name: string
+  path: string
+  text: string
+}
 
 export interface Upload {
   name: string
@@ -105,9 +127,29 @@ export interface RecursiveFile {
 
 export class Vault {
   readonly fs: VaultFs
+  private texts = new Map<string, { stamp: string; text: string }>()
 
   constructor(fs: VaultFs) {
     this.fs = fs
+  }
+
+  private async read(path: string, entry: Entry): Promise<string> {
+    const stamp = `${entry.mtime}:${entry.size}`
+    const hit = this.texts.get(path)
+    if (hit?.stamp === stamp) return hit.text
+    const text = await this.fs.readText(path)
+    this.texts.set(path, { stamp, text })
+    return text
+  }
+
+  private async files(dir: string, ext: string): Promise<TextFile[]> {
+    const entries = (await this.fs.list(dir)).filter((e) => !e.dir && extname(e.name) === ext)
+    return Promise.all(
+      entries.map(async (e) => {
+        const path = joinPath(dir, e.name)
+        return { name: e.name, path, text: await this.read(path, e) }
+      }),
+    )
   }
 
   async init(): Promise<void> {
@@ -139,7 +181,7 @@ export class Vault {
     const mtimes = [...topics.map((t) => t.mtime), ...blends.map((b) => b.updatedAt)]
     const diskUpdated = mtimes.length ? new Date(Math.max(...mtimes)).toISOString() : meta.updatedAt
     const latest = blends[0]
-    const first = latest?.screens[0]
+    const first = latest?.screens.find((s) => s.status !== 'discarded') ?? latest?.screens[0]
     return {
       slug,
       name: meta.name,
@@ -527,18 +569,33 @@ export class Vault {
     const entries = await this.fs.list(dir)
     if (!entries.length && !(await this.fs.exists(dir))) throw new Error(`versao v${version} nao existe`)
     const meta = await this.readBlendMeta(slug, version, entries)
+    const created = Date.parse(meta.createdAt)
+    const styled = Math.max(0, ...entries.filter((e) => SHARED.includes(e.name)).map((e) => e.mtime))
     const html = entries.filter((e) => !e.dir && extname(e.name) === 'html')
     const screens: Screen[] = await Promise.all(
       html.map(async (e) => {
         const path = joinPath(dir, e.name)
-        return { file: e.name, path, title: await this.screenTitle(path, e.name) }
+        const own = meta.screens?.[e.name]
+        const title = await this.screenTitle(path, e)
+        return {
+          file: e.name,
+          path,
+          title,
+          ...screenName(title, own?.group),
+          ...(own?.status ? { status: own.status } : {}),
+          fresh: meta.basedOn !== undefined && e.mtime > created,
+          updatedAt: Math.max(e.mtime, styled),
+        }
       }),
     )
     screens.sort((a, b) =>
       a.file === 'index.html' ? -1 : b.file === 'index.html' ? 1 : a.file.localeCompare(b.file),
     )
+    const notes = entries.find((e) => e.name === 'notas.md')
+    const title = notes && notesTitle(await this.read(notesPath(slug, version), notes))
     return {
       version,
+      ...(title ? { title } : {}),
       path: dir,
       createdAt: meta.createdAt,
       basedOn: meta.basedOn,
@@ -549,17 +606,43 @@ export class Vault {
 
   private async readBlendMeta(slug: string, version: number, entries: Entry[]): Promise<BlendMeta> {
     const path = blendMetaPath(slug, version)
-    if (entries.some((e) => e.name === 'blend.json')) {
-      const parsed = BlendMetaSchema.safeParse(JSON.parse(await this.fs.readText(path)))
+    const entry = entries.find((e) => e.name === 'blend.json')
+    if (entry) {
+      const text = await this.read(path, entry)
+      const parsed = BlendMetaSchema.safeParse(parseJson(text))
       if (parsed.success) return parsed.data
     }
     const oldest = Math.min(Date.now(), ...entries.map((e) => e.mtime))
     return { createdAt: new Date(oldest).toISOString() }
   }
 
-  private async screenTitle(path: string, file: string): Promise<string> {
+  private async writeBlendMeta(slug: string, version: number, meta: BlendMeta): Promise<void> {
+    await this.fs.writeText(blendMetaPath(slug, version), JSON.stringify(meta, null, 2) + '\n')
+  }
+
+  async organizeScreens(slug: string, version: number, changes: ScreenChange[]): Promise<BlendVersion> {
+    const blend = await this.getBlend(slug, version)
+    const missing = changes.find((c) => !blend.screens.some((s) => s.file === c.file))
+    if (missing) throw new Error(`v${version} nao tem ${missing.file}`)
+    const meta = await this.readBlendMeta(slug, version, await this.fs.list(blendDir(slug, version)))
+    const screens = { ...meta.screens }
+    for (const c of changes) {
+      const next = { ...screens[c.file] }
+      if (c.group !== undefined) next.group = c.group?.trim() || undefined
+      if (c.status !== undefined) next.status = c.status ?? undefined
+      const clean = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined))
+      if (Object.keys(clean).length) screens[c.file] = clean
+      else delete screens[c.file]
+    }
+    const { screens: _, ...rest } = meta
+    await this.writeBlendMeta(slug, version, Object.keys(screens).length ? { ...rest, screens } : rest)
+    return this.getBlend(slug, version)
+  }
+
+  private async screenTitle(path: string, entry: Entry): Promise<string> {
+    const file = basename(path)
     try {
-      const head = (await this.fs.readText(path)).slice(0, 4000)
+      const head = (await this.read(path, entry)).slice(0, 4000)
       const m = /<title[^>]*>([^<]*)<\/title>/i.exec(head)
       const title = m?.[1]?.trim()
       if (title) return decodeEntities(title)
@@ -579,11 +662,17 @@ export class Vault {
     const from = opts.from === 'empty' ? undefined : (opts.from ?? existing[0]?.version)
     const dir = blendDir(slug, next)
 
+    let carried: BlendMeta['screens']
     if (from !== undefined) {
       if (!existing.some((b) => b.version === from)) throw new Error(`versao v${from} nao existe`)
       await this.fs.copy(blendDir(slug, from), dir)
-      // Comentario e da versao comentada: a copia nao herda (e uma copia, nada se perde).
       await this.fs.remove(commentsPath(slug, next))
+      const source = await this.readBlendMeta(slug, from, await this.fs.list(blendDir(slug, from)))
+      const screens = Object.entries(source.screens ?? {})
+      for (const [file, m] of screens) {
+        if (m.status === 'discarded') await this.fs.remove(safeJoin(dir, file))
+      }
+      carried = Object.fromEntries(screens.filter(([, m]) => m.status !== 'discarded'))
     } else {
       const meta = await this.readMeta(slug)
       const piece = meta.kind === 'piece'
@@ -601,8 +690,11 @@ export class Vault {
         await this.fs.writeText(joinPath(dir, 'index.html'), kit ? starterScreen(meta.name) : blankScreen(meta.name))
       }
     }
-    const blendMeta: BlendMeta = { createdAt: now(), ...(from !== undefined ? { basedOn: from } : {}) }
-    await this.fs.writeText(blendMetaPath(slug, next), JSON.stringify(blendMeta, null, 2) + '\n')
+    await this.writeBlendMeta(slug, next, {
+      createdAt: now(),
+      ...(from !== undefined ? { basedOn: from } : {}),
+      ...(carried && Object.keys(carried).length ? { screens: carried } : {}),
+    })
     await this.fs.writeText(notesPath(slug, next), opts.notes ?? '')
     await this.patchMeta(slug, (m) => m)
     return this.getBlend(slug, next)
@@ -710,15 +802,8 @@ export class Vault {
   // ----------------------------------------------------------- componentes
 
   async listComponents(slug: string, version: number): Promise<ComponentInfo[]> {
-    const dir = componentsDir(slug, version)
-    const entries = (await this.fs.list(dir)).filter((e) => !e.dir && extname(e.name) === 'html')
-    const components = await Promise.all(
-      entries.map(async (e) => {
-        const path = joinPath(dir, e.name)
-        return parseComponent(e.name, path, await this.fs.readText(path))
-      }),
-    )
-    return components.sort(componentOrder)
+    const files = await this.files(componentsDir(slug, version), 'html')
+    return files.map((f) => parseComponent(f.name, f.path, f.text)).sort(componentOrder)
   }
 
   /**
@@ -737,15 +822,8 @@ export class Vault {
   }
 
   async listParts(slug: string, version: number): Promise<PartInfo[]> {
-    const dir = partsDir(slug, version)
-    const entries = (await this.fs.list(dir)).filter((e) => !e.dir && extname(e.name) === 'html')
-    const parts = await Promise.all(
-      entries.map(async (e) => {
-        const path = joinPath(dir, e.name)
-        return parsePart(e.name, path, await this.fs.readText(path))
-      }),
-    )
-    return parts.sort((a, b) => a.file.localeCompare(b.file))
+    const files = await this.files(partsDir(slug, version), 'html')
+    return files.map((f) => parsePart(f.name, f.path, f.text)).sort((a, b) => a.file.localeCompare(b.file))
   }
 
   async buildParts(slug: string, version: number): Promise<PartInfo[]> {
@@ -759,15 +837,10 @@ export class Vault {
   }
 
   async listIcons(slug: string, version: number): Promise<Icon[]> {
-    const dir = iconsDir(slug, version)
-    const entries = (await this.fs.list(dir)).filter((e) => !e.dir && extname(e.name) === 'svg')
-    const icons = await Promise.all(
-      entries.map(async (e) => {
-        const path = joinPath(dir, e.name)
-        return { name: iconName(e.name), file: e.name, path, svg: await this.fs.readText(path) }
-      }),
-    )
-    return icons.sort((a, b) => a.name.localeCompare(b.name))
+    const files = await this.files(iconsDir(slug, version), 'svg')
+    return files
+      .map((f) => ({ name: iconName(f.name), file: f.name, path: f.path, svg: f.text }))
+      .sort((a, b) => a.name.localeCompare(b.name))
   }
 
   async addIcon(slug: string, version: number, name: string, svg: string): Promise<Icon> {
@@ -779,36 +852,36 @@ export class Vault {
     return { name: iconName(file), file, path, svg }
   }
 
-  /** Versao sem `componentes/` e do jeito antigo: nao ha o que cobrar das telas. */
   async checkBlend(slug: string, version: number): Promise<CoherenceIssue[]> {
-    const [blend, components, parts, icons] = await Promise.all([
+    const [blend, components, parts, screens, icons] = await Promise.all([
       this.getBlend(slug, version),
-      this.listComponents(slug, version),
-      this.listParts(slug, version),
+      this.files(componentsDir(slug, version), 'html'),
+      this.files(partsDir(slug, version), 'html'),
+      this.files(blendDir(slug, version), 'html'),
       this.listIcons(slug, version),
     ])
     if (!components.length) return []
-    const known = new Set(components.flatMap((c) => c.classes))
-    const names = new Set(parts.map((p) => p.name))
+    const known = new Set(components.flatMap((c) => parseComponent(c.name, c.path, c.text).classes))
+    const names = new Set(parts.map((p) => parsePart(p.name, p.path, p.text).name))
     const vars = new Set(icons.map((i) => iconVar(i.name)))
-    const dir = blendDir(slug, version)
-    const checks = await Promise.all([
-      ...components.map(async (c) => {
-        const html = await this.fs.readText(c.path)
-        const file = `componentes/${c.file}`
-        return [...checkComponent(file, html), ...checkIcons(file, html, vars)]
+    const discarded = new Set(blend.screens.filter((s) => s.status === 'discarded').map((s) => s.file))
+    return [
+      ...components.flatMap((c) => {
+        const file = `componentes/${c.name}`
+        return [...checkComponent(file, c.text), ...checkIcons(file, c.text, vars)]
       }),
-      ...parts.map(async (p) => {
-        const html = await this.fs.readText(p.path)
-        const file = `partes/${p.file}`
-        return [...checkPart(file, html, known), ...checkPartUse(file, html, names, '../partes.js'), ...checkIcons(file, html, vars)]
+      ...parts.flatMap((p) => {
+        const file = `partes/${p.name}`
+        return [...checkPart(file, p.text, known), ...checkPartUse(file, p.text, names, '../partes.js'), ...checkIcons(file, p.text, vars)]
       }),
-      ...blend.screens.map(async (s) => {
-        const html = await this.fs.readText(joinPath(dir, s.file))
-        return [...checkScreen(s.file, html, known), ...checkPartUse(s.file, html, names, 'partes.js'), ...checkIcons(s.file, html, vars)]
-      }),
-    ])
-    return checks.flat().sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
+      ...screens
+        .filter((s) => !discarded.has(s.name))
+        .flatMap((s) => [
+          ...checkScreen(s.name, s.text, known),
+          ...checkPartUse(s.name, s.text, names, 'partes.js'),
+          ...checkIcons(s.name, s.text, vars),
+        ]),
+    ].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
   }
 
   async listBlendFiles(slug: string, version: number): Promise<RecursiveFile[]> {

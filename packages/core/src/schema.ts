@@ -28,10 +28,20 @@ export type ReferenceMeta = z.infer<typeof ReferenceMetaSchema>
 export const ReferencesMetaSchema = z.record(z.string(), ReferenceMetaSchema)
 export type ReferencesMeta = z.infer<typeof ReferencesMetaSchema>
 
+export const ScreenStatusSchema = z.enum(['chosen', 'discarded'])
+export type ScreenStatus = z.infer<typeof ScreenStatusSchema>
+
+export const ScreenMetaSchema = z.object({
+  group: z.string().min(1).optional(),
+  status: ScreenStatusSchema.optional(),
+})
+export type ScreenMeta = z.infer<typeof ScreenMetaSchema>
+
 export const BlendMetaSchema = z.object({
   createdAt: z.string(),
   /** Versao de onde esta foi copiada. */
   basedOn: z.number().int().positive().optional(),
+  screens: z.record(z.string(), ScreenMetaSchema).optional(),
 })
 export type BlendMeta = z.infer<typeof BlendMetaSchema>
 
@@ -158,6 +168,11 @@ export interface Screen {
   file: string
   title: string
   path: string
+  group: string
+  label: string
+  status?: ScreenStatus
+  fresh: boolean
+  updatedAt: number
 }
 
 export interface Asset {
@@ -169,6 +184,7 @@ export interface Asset {
 
 export interface BlendVersion {
   version: number
+  title?: string
   path: string
   createdAt: string
   basedOn?: number

@@ -82,8 +82,16 @@ impl Page {
         self.evaluate(&format!("({PROBE})({})", self.size.0))
     }
 
-    fn send(&self, method: &str, params: Value) -> Result<Value> {
+    pub fn events(&self) -> Receiver<Value> {
+        self.pipe.events(&self.session)
+    }
+
+    pub fn send(&self, method: &str, params: Value) -> Result<Value> {
         self.pipe.send(Some(&self.session), method, params)
+    }
+
+    pub fn tell(&self, method: &str, params: Value) -> Result<()> {
+        self.pipe.tell(Some(&self.session), method, params)
     }
 
     fn evaluate(&self, expression: &str) -> Result<Value> {

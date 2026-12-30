@@ -1,7 +1,9 @@
+mod live;
 mod page;
 mod pipe;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -15,6 +17,7 @@ use crate::os;
 use page::Page;
 use pipe::Pipe;
 
+pub use live::{Frames, Live, Press};
 pub use page::Shot;
 
 const IDLE: Duration = Duration::from_secs(120);
@@ -46,6 +49,10 @@ impl Chrome {
 
     pub fn inspect(&self, url: &str, device: Device) -> Result<Value> {
         Page::open(self.pipe()?, url, device)?.inspect()
+    }
+
+    pub fn live(&self, url: &str, device: Device) -> Result<(Live, Frames)> {
+        Live::open(self.pipe()?, url, device)
     }
 
     pub fn close(&self) {
@@ -109,8 +116,11 @@ fn locate() -> Result<PathBuf> {
 }
 
 fn profile() -> Result<PathBuf> {
+    static OPENED: AtomicUsize = AtomicUsize::new(0);
+    let turn = OPENED.fetch_add(1, Ordering::Relaxed);
     let stamp = mocha_core::time::now() as u64;
-    let dir = env::temp_dir().join(format!("mocha-chrome-{}-{stamp}", process::id()));
+    let name = format!("mocha-chrome-{}-{stamp}-{turn}", process::id());
+    let dir = env::temp_dir().join(name);
     fs::create_dir(&dir)?;
     Ok(dir)
 }

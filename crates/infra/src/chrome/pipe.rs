@@ -3,7 +3,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::Child;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -38,6 +38,10 @@ fn held<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn gone() -> Error {
+    Error::new("o Chrome fechou")
+}
+
 impl Pipe {
     pub fn open(browser: &Path, flags: &[&str]) -> Result<Self> {
         let profile = super::profile()?;
@@ -61,18 +65,38 @@ impl Pipe {
     }
 
     pub fn send(&self, session: Option<&str>, method: &str, params: Value) -> Result<Value> {
-        let gone = || Error::new("o Chrome fechou");
         let (tell, reply) = mpsc::channel();
-        let id = {
-            let mut desk = held(&self.desk);
-            if desk.gone {
-                return Err(gone());
+        let id = self.next(Some(tell))?;
+        self.write(id, session, method, params)?;
+        match reply.recv_timeout(PATIENCE) {
+            Ok(reply) => reply.map_err(Error),
+            Err(RecvTimeoutError::Disconnected) => Err(gone()),
+            Err(RecvTimeoutError::Timeout) => {
+                held(&self.desk).waiting.remove(&id);
+                Err(Error(format!("o Chrome não respondeu a {method}")))
             }
-            desk.last += 1;
-            let id = desk.last;
-            desk.waiting.insert(id, tell);
-            id
-        };
+        }
+    }
+
+    pub fn tell(&self, session: Option<&str>, method: &str, params: Value) -> Result<()> {
+        let id = self.next(None)?;
+        self.write(id, session, method, params)
+    }
+
+    fn next(&self, waiting: Option<Sender<Reply>>) -> Result<u64> {
+        let mut desk = held(&self.desk);
+        if desk.gone {
+            return Err(gone());
+        }
+        desk.last += 1;
+        let id = desk.last;
+        if let Some(waiting) = waiting {
+            desk.waiting.insert(id, waiting);
+        }
+        Ok(id)
+    }
+
+    fn write(&self, id: u64, session: Option<&str>, method: &str, params: Value) -> Result<()> {
         let mut message = json!({ "id": id, "method": method, "params": params });
         if let Some(session) = session {
             message["sessionId"] = session.into();
@@ -84,16 +108,7 @@ impl Pipe {
             .as_mut()
             .ok_or_else(gone)?
             .write_all(&line)
-            .map_err(|_| gone())?;
-        drop(writer);
-        match reply.recv_timeout(PATIENCE) {
-            Ok(reply) => reply.map_err(Error),
-            Err(mpsc::RecvTimeoutError::Disconnected) => Err(gone()),
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                held(&self.desk).waiting.remove(&id);
-                Err(Error(format!("o Chrome não respondeu a {method}")))
-            }
-        }
+            .map_err(|_| gone())
     }
 
     pub fn events(&self, session: &str) -> Receiver<Value> {

@@ -30,6 +30,12 @@ pub struct Target {
     pub elements: Vec<Element>,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct Mark {
+    pub area: Area,
+    pub target: Target,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Comment {

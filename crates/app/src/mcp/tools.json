@@ -1,0 +1,852 @@
+[
+  {
+    "name": "listar_ideias",
+    "description": "Lista as ideias do vault, da editada mais recentemente para a mais antiga.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "buscar_ideia",
+    "description": "Acha ideias pelo nome, pelo titulo de um topico ou por texto do briefing. Use quando o usuario mencionar uma ideia no chat.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "consulta": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "consulta"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "ler_ideia",
+    "description": "Le a ideia inteira: briefing completo (todos os topicos em ordem), quadro de referencias, versoes do blend e caminhos no disco. Comece por aqui antes de criar ou mudar um blend.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        }
+      },
+      "required": [
+        "ideia"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "criar_ideia",
+    "description": "Cria uma ideia nova com um topico \"Visão geral\" vazio. tipo \"peca\" para uma peca unica (logo, icone, cartaz): o blend vira pranchas que apresentam um arquivo de assets/.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "nome": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tipo": {
+          "description": "aplicacao (padrao): telas; peca: logo, icone, cartaz...",
+          "type": "string",
+          "enum": [
+            "aplicacao",
+            "peca"
+          ]
+        }
+      },
+      "required": [
+        "nome"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "name": "escrever_topico",
+    "description": "Cria ou substitui um topico do briefing (markdown). O titulo vira o nome do arquivo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "titulo": {
+          "type": "string",
+          "minLength": 1
+        },
+        "conteudo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ideia",
+        "titulo",
+        "conteudo"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "adicionar_referencia",
+    "description": "Junta uma imagem da web ao quadro de referencias da ideia. \"url\" pode ser a imagem ou uma pagina: de uma pagina vem a imagem de previa (og:image), e um pin do Pinterest vem no tamanho original.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "link da imagem ou da pagina"
+        },
+        "link": {
+          "description": "pagina onde a imagem esta, quando \"url\" e a imagem",
+          "type": "string"
+        },
+        "nota": {
+          "description": "o que aproveitar desta referencia",
+          "type": "string"
+        },
+        "pasta": {
+          "description": "pasta do quadro (contexto); criada se faltar. Sem pasta: fora de pasta",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ideia",
+        "url"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "name": "ler_referencias",
+    "description": "Le o quadro de referencias: sem pasta, as pastas (contextos) com quantas imagens tem cada uma e as imagens fora de pasta; com pasta, so as imagens dela, com nota e link. Use quando o usuario apontar um contexto.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "pasta": {
+          "description": "nome da pasta; aceita sem acento ou em minusculas",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ideia"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "mover_referencia",
+    "description": "Leva uma imagem do quadro, com nota e link, para outra pasta. A pasta que nao existe e criada; pasta vazia (\"\") tira a imagem da pasta.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "referencia": {
+          "type": "string",
+          "minLength": 1,
+          "description": "caminho da imagem (como em ler_ideia), \"Pasta/arquivo.jpg\" ou so o nome do arquivo"
+        },
+        "pasta": {
+          "type": "string",
+          "description": "pasta de destino; \"\" para fora de pasta"
+        }
+      },
+      "required": [
+        "ideia",
+        "referencia",
+        "pasta"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "ler_blend",
+    "description": "Le o mapa de uma versao do blend: telas por grupo (com estado e quais sao novas nesta versao), componentes (nome e para que serve), partes, tokens, icones, notas, assets e os avisos de coerencia. Sem HTML: peca em arquivos o HTML do que vai ler ou mexer; componente pedido vem tambem com classes e variantes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "numero da versao (v3 -> 3). Sem ela, a mais nova",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "arquivos": {
+          "description": "arquivos cujo HTML vem junto, relativos a versao: \"login.html\", \"componentes/botao.html\", \"partes/topo.html\"",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "incluir_html": {
+          "description": "true traz o HTML de todas as telas (menos as descartadas), componentes e partes; pesado numa versao grande",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ideia"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "criar_blend",
+    "description": "Cria a proxima versao do blend. Por padrao copia a versao mais nova (tokens, componentes, telas, assets), menos as telas descartadas; \"a_partir_de\": 0 comeca do modelo: tokens, um kit de componentes (base, botao, campo, caixa, alerta, modal) e uma tela que usa so eles. Numa peca unica, o modelo e a base, a prancha, assets/peca.svg e a prancha principal.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "a_partir_de": {
+          "description": "versao de origem; 0 = modelo vazio",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "notas": {
+          "description": "o que esta versao muda (vai para notas.md); a primeira linha, \"# vN · Nome\", e o nome da versao",
+          "type": "string"
+        },
+        "kit": {
+          "description": "com a_partir_de 0: false comeca so com tokens, base.html e uma tela vazia, sem o kit de componentes",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ideia"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "name": "organizar_telas",
+    "description": "Organiza as telas de uma versao: o grupo de cada uma (sem grupo, vale o comeco do <title> antes do primeiro \" · \") e o estado da opcao. Escolhida marca a que o usuario quis; descartada some da lista do app, sai do verificar_blend e nao vai para a proxima versao (o arquivo fica nesta); aberta tira o estado.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "numero da versao (v3 -> 3). Sem ela, a mais nova",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "telas": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "arquivo": {
+                "type": "string",
+                "minLength": 1
+              },
+              "grupo": {
+                "description": "\"\" volta ao grupo do <title>",
+                "type": "string"
+              },
+              "estado": {
+                "type": "string",
+                "enum": [
+                  "escolhida",
+                  "descartada",
+                  "aberta"
+                ]
+              }
+            },
+            "required": [
+              "arquivo"
+            ]
+          }
+        }
+      },
+      "required": [
+        "ideia",
+        "telas"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "escrever_arquivo_blend",
+    "description": "Cria ou substitui um arquivo dentro de uma versao do blend: tela (.html), componente (componentes/<nome>.html), svg ou notas.md. Caminho relativo a pasta da versao, ex: \"login.html\", \"componentes/botao.html\", \"assets/logo.svg\". tokens.json e validado e regenera o tokens.css; um componente regenera o componentes.css. Devolve os avisos de coerencia do arquivo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "numero da versao (v3 -> 3). Sem ela, a mais nova",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "arquivo": {
+          "type": "string",
+          "minLength": 1
+        },
+        "conteudo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ideia",
+        "arquivo",
+        "conteudo"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "ler_comentarios",
+    "description": "Le os comentarios de revisao que o usuario marcou nas telas: tela, dispositivo, area, o que esta sob a area e o texto. Sem versao, os abertos de todas as versoes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "so desta versao (v3 -> 3)",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "incluir_resolvidos": {
+          "description": "padrao false",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ideia"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "resolver_comentario",
+    "description": "Marca um comentario de revisao como resolvido, com uma frase do que foi feito (o usuario le no app). Correcao feita numa versao nova: diga qual.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "resposta": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "ideia",
+        "versao",
+        "id",
+        "resposta"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "verificar_blend",
+    "description": "Regenera o componentes.css e lista os componentes e o que foge da regra \"tela arruma, componente pinta\": estilo visual ou cor solta na tela, classe que nenhum componente define, controle sem componente. Rode ao terminar e depois de escrever arquivos direto no disco.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "numero da versao (v3 -> 3). Sem ela, a mais nova",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "ideia"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "definir_tokens",
+    "description": "Substitui os tokens (paleta, fontes, raios, espacos, sombras e a biblioteca de icones em icons) de uma versao e regenera o tokens.css. Mande o conjunto inteiro: o que nao vier some.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "numero da versao (v3 -> 3). Sem ela, a mais nova",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "tokens": {
+          "type": "object",
+          "properties": {
+            "colors": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "qualquer cor CSS: #hex, rgb(), oklch()..."
+                  },
+                  "group": {
+                    "description": "agrupa na aba Paleta, ex: \"base\", \"acento\", \"estado\"",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ]
+              }
+            },
+            "fonts": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "family": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "nome da familia, ex: \"Fraunces\""
+                  },
+                  "fallback": {
+                    "description": "ex: \"serif\", \"system-ui, sans-serif\"",
+                    "type": "string"
+                  },
+                  "weights": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "source": {
+                    "description": "google: importa do Google Fonts; local: arquivo em assets/fonts; system: nao importa nada",
+                    "type": "string",
+                    "enum": [
+                      "google",
+                      "local",
+                      "system"
+                    ]
+                  },
+                  "sample": {
+                    "description": "frase de amostra na aba Fontes",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "family"
+                ]
+              }
+            },
+            "radii": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ]
+              }
+            },
+            "spacing": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ]
+              }
+            },
+            "shadows": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ]
+              }
+            },
+            "icons": {
+              "description": "biblioteca de icones: prefixo do Iconify, ex: \"mdi\", \"lucide\", \"tabler\"",
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            }
+          }
+        }
+      },
+      "required": [
+        "ideia",
+        "tokens"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "buscar_icone",
+    "description": "Procura icones na biblioteca da versao (icons no tokens.json, um prefixo do Iconify) ou na que vier em \"biblioteca\". Devolve ids \"prefixo:nome\" para adicionar_icone. Precisa de internet.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "numero da versao (v3 -> 3). Sem ela, a mais nova",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "consulta": {
+          "type": "string",
+          "minLength": 1,
+          "description": "uma ideia so, em ingles: \"bus\", \"star\", \"arrow right\""
+        },
+        "biblioteca": {
+          "description": "prefixo do Iconify; sem ele, o da versao",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ideia",
+        "consulta"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "adicionar_icone",
+    "description": "Baixa um icone do Iconify para icones/<nome>.svg da versao e o expoe como var(--icon-<nome>) no tokens.css (data URI, use como mask-image num componente). \"icone\" e \"prefixo:nome\" ou so o nome na biblioteca da versao.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "numero da versao (v3 -> 3). Sem ela, a mais nova",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nome": {
+          "type": "string",
+          "minLength": 1,
+          "description": "o papel do icone no design: \"estrela\", \"fechar\", \"rotinas\""
+        },
+        "icone": {
+          "type": "string",
+          "minLength": 1,
+          "description": "\"mdi:star\" ou \"star\" (na biblioteca da versao)"
+        }
+      },
+      "required": [
+        "ideia",
+        "nome",
+        "icone"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "guia",
+    "description": "Regras de como trabalhar no mocha, por topico: blend (tokens, componentes, telas e como conferir), peca (peca unica), comentarios (revisao) e referencias (quadro). Leia o topico antes de agir nele.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "topico": {
+          "type": "string",
+          "enum": [
+            "blend",
+            "peca",
+            "comentarios",
+            "referencias"
+          ]
+        }
+      },
+      "required": [
+        "topico"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "ver_tela",
+    "description": "Print PNG de uma tela ou da vitrine de um componente, renderizada no Chrome do sistema na largura do dispositivo, como o app mostra. Use depois de escrever, para ver o que fez.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "numero da versao (v3 -> 3). Sem ela, a mais nova",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "arquivo": {
+          "description": "tela (\"index.html\", o padrao) ou vitrine de um componente (\"componentes/botao.html\")",
+          "type": "string"
+        },
+        "dispositivo": {
+          "description": "desktop (1440px, o padrao), tablet (834px) ou mobile (390px); uma lista olha em varios de uma vez",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "desktop",
+                "tablet",
+                "mobile"
+              ]
+            },
+            {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "desktop",
+                  "tablet",
+                  "mobile"
+                ]
+              }
+            }
+          ]
+        },
+        "inteira": {
+          "description": "a pagina toda, com a rolagem (ate 4000px de altura); sem ela, so a primeira dobra",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ideia"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "inspecionar_tela",
+    "description": "Mede uma tela ou vitrine de componente na largura do dispositivo e lista os problemas: rolagem lateral, conteudo fora da tela, bloco espremido abaixo do conteudo (flex que encolheu um filho com overflow), texto cortado, textos ou controles sobrepostos, imagem ou fonte que nao carregou. Cada um com seletor, texto e caixa em px.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ideia": {
+          "type": "string",
+          "description": "slug, nome ou parte do nome da ideia"
+        },
+        "versao": {
+          "description": "numero da versao (v3 -> 3). Sem ela, a mais nova",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "arquivo": {
+          "description": "tela (\"index.html\", o padrao) ou vitrine de um componente (\"componentes/botao.html\")",
+          "type": "string"
+        },
+        "dispositivo": {
+          "description": "desktop (1440px, o padrao), tablet (834px) ou mobile (390px); uma lista olha em varios de uma vez",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "desktop",
+                "tablet",
+                "mobile"
+              ]
+            },
+            {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "desktop",
+                  "tablet",
+                  "mobile"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "ideia"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  }
+]

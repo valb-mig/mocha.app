@@ -95,3 +95,19 @@
 **Decisão.** `ver_animacao` segura as animações CSS, as da Web Animations e as de SVG no primeiro quadro, leva cada uma a instantes exatos e devolve uma tira enquadrada no que se move. O que é desenhado por JS quadro a quadro não dá para segurar, e sai em tempo real, com aviso. `usar_tela` manda entrada de verdade pelo Chrome, inclusive o arrastar nativo do HTML5. `gerar_icone_app` grava o ícone nos formatos que os aplicativos do usuário usam. As regras ficam nos tópicos `movimento` e `desenho` do guia. Tudo isso só existe no MCP em Rust.
 
 **Consequências.** Uma chamada devolve uma imagem só, com todos os quadros ou passos, em vez de uma por quadro. O guia recomenda durações e propriedades que não pesam, e a ferramenta avisa quando a tela foge disso.
+
+## ADR-013: Peças de interação por atributo, num arquivo gerado
+
+**Contexto.** Modal, gaveta, menu, abas e listas que se arrastam eram JS escrito do zero em cada tela, quando existiam. Quem pede o design não é designer, e o agente acertava o visual sem acertar foco, teclado e movimento.
+
+**Decisão.** O mocha grava um `interacao.js` na versão que o usa, como faz com o `partes.js`. Ele liga cada comportamento por atributo (`data-abre`, `data-gaveta`, `data-abas`, `data-ordenar`, `data-avisa`, `data-entrada`) e traz dentro o SortableJS e um recorte do Motion com só o que usa a Web Animations. Os tokens ganharam `durations` e `easings`, que as peças leem. O usuário aprovou embutir as duas bibliotecas; as licenças (MIT) estão em `crates/core/src/blend/pieces/LICENSES`.
+
+**Consequências.** São ~70 KB por versão que usa as peças, e a tela continua abrindo sem internet. Como o movimento passa pela Web Animations, o `ver_animacao` segura cada quadro. O verificador cobra atributo sem script ou sem alvo e duração solta.
+
+## ADR-014: A janela tem três lugares e uma barra
+
+**Contexto.** No app antigo a tela dividia a largura com o briefing e a lista: numa janela de 1440 px sobravam ~440 px para ela.
+
+**Decisão.** A janela, em GPUI Kit como o about, tem home, ideia e tela, e a trilha do cabeçalho leva de um ao outro. Só dentro de uma tela, ou de uma página da ideia, existe lateral. A busca (Ctrl K) começa pelo que é do lugar. Os projetos saem dos nomes ("corvo — janela de git"), sem campo novo no vault. As listas mostram prints pequenos guardados em cache e só a tela aberta fica viva, pausada quando o ponteiro sai dela.
+
+**Consequências.** A janela nova ainda não edita o briefing, não marca comentários, não junta referências e não tem instalador: o app antigo continua instalado até ela cobrir isso.

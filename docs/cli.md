@@ -1,8 +1,10 @@
 # Terminal
 
-O binário novo, em Rust, responde no terminal e serve o MCP. Ainda não vem na instalação: rode do código com `just build` (o binário fica em `target/release/mocha`).
+O binário novo, em Rust, abre a janela, responde no terminal e serve o MCP. Ainda não vem na instalação: rode do código com `just build` (o binário fica em `target/release/mocha`).
 
 ```sh
+mocha                             # abre a janela
+mocha abrir gruvi                 # abre a janela numa ideia
 mocha listar                      # ideias, da mais recente para a mais antiga
 mocha listar treino               # só as que têm o texto no nome ou no briefing
 mocha ler gruvi                   # briefing, referências e versões

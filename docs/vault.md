@@ -15,7 +15,7 @@ Tudo que o mocha guarda é arquivo comum numa pasta, `~/Mocha` por padrão. O me
       assets/                  imagens coladas ou soltas no editor
     blends/
       v1/
-        tokens.json            colors, fonts, radii, spacing, shadows e icons (a biblioteca)
+        tokens.json            colors, fonts, radii, spacing, shadows, durations, easings e icons (a biblioteca)
         tokens.css             gerado do tokens.json e de icones/ (var(--color-*), var(--icon-*)…)
         icones/
           estrela.svg          um ícone por arquivo, baixado da biblioteca escolhida
@@ -25,6 +25,7 @@ Tudo que o mocha guarda é arquivo comum numa pasta, `~/Mocha` por padrão. O me
         partes/
           status.html          markup que se repete entre telas, com {{parâmetros}} e <slot>
         partes.js              gerado das partes; monta cada <mocha-parte> na tela
+        interacao.js           gerado quando uma tela o carrega; liga modal, menu, abas e arrastar por data-*
         index.html             uma tela por .html; o <title> vira o nome da tela
         notas.md               o que mudou nesta versão; a 1ª linha é o nome da versão
         blend.json             data, versão de origem, grupo e estado das telas

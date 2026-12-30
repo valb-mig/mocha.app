@@ -1,17 +1,20 @@
 mod args;
 
-use std::fs;
+use std::io::{self, IsTerminal as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::{env, fs};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use clap::Parser;
 use mocha_core::idea::Idea;
 use mocha_core::{Error, Result, path};
+use mocha_infra::os;
 use serde_json::{Value, json};
 
 use crate::desk::Desk;
+use crate::window;
 use crate::{mcp, report};
 use args::{Args, Place, Task};
 
@@ -30,7 +33,11 @@ pub fn run() -> ExitCode {
 
 fn act(desk: &Desk, args: Args) -> Result<ExitCode> {
     let json = args.json;
-    match args.task {
+    let Some(task) = args.task else {
+        return window(desk, window::Place::Home);
+    };
+    match task {
+        Task::Abrir { idea } => return window(desk, window::Place::Idea(desk.vault.find(&idea)?)),
         Task::Listar { query } => list(desk, query.as_deref(), json)?,
         Task::Ler { idea } => {
             let page = report::idea::page(desk, &desk.vault.find(&idea)?)?;
@@ -56,6 +63,15 @@ fn act(desk: &Desk, args: Args) -> Result<ExitCode> {
             say(json, &told, &output.display().to_string());
         }
         Task::Mcp => mcp::serve(desk.clone())?,
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn window(desk: &Desk, first: window::Place) -> Result<ExitCode> {
+    if io::stdin().is_terminal() && env::var_os(os::APART).is_none() {
+        os::apart(&env::args_os().skip(1).collect::<Vec<_>>())?;
+    } else {
+        window::run(desk.clone(), first);
     }
     Ok(ExitCode::SUCCESS)
 }

@@ -8,11 +8,12 @@ use mocha_core::blend::device::Device as Kind;
     name = "mocha",
     version,
     about = "Design de aplicações por ideia: briefing, referências e telas em arquivos",
+    after_help = "Sem comando, abre a janela.",
     disable_help_subcommand = true
 )]
 pub struct Args {
     #[command(subcommand)]
-    pub task: Task,
+    pub task: Option<Task>,
 
     #[arg(long, global = true, help = "Responde em JSON")]
     pub json: bool,
@@ -20,6 +21,11 @@ pub struct Args {
 
 #[derive(Subcommand)]
 pub enum Task {
+    #[command(about = "Abre a janela numa ideia")]
+    Abrir {
+        #[arg(value_name = "IDEIA", help = "Nome, parte do nome ou pasta da ideia")]
+        idea: String,
+    },
     #[command(about = "Lista as ideias, da mais recente para a mais antiga")]
     Listar {
         #[arg(

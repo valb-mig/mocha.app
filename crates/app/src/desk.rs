@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use mocha_core::blend::device::Device;
@@ -20,7 +21,7 @@ pub struct Desk {
     pub vault: Vault,
     pub disk: Arc<Disk>,
     pub net: Arc<Net>,
-    chrome: Chrome,
+    pub chrome: Chrome,
 }
 
 pub struct View {
@@ -51,6 +52,10 @@ impl Desk {
         self.disk.place(path).display().to_string()
     }
 
+    pub fn url(&self, path: &Path) -> Option<String> {
+        Url::from_file_path(path).ok().map(String::from)
+    }
+
     pub fn view(&self, idea: &str, version: Option<u32>, file: Option<&str>) -> Result<View> {
         let file = file.unwrap_or(INDEX);
         let drawing = path::ext(file) == "svg";
@@ -64,10 +69,10 @@ impl Desk {
         let place = path::within(&path::blend(&slug, version), file)?;
         let missing = |_| Error(format!("v{version} não tem {file}"));
         let source = self.vault.read(&slug, version, file).map_err(missing)?;
-        let url = Url::from_file_path(self.disk.place(&place));
-        let url = url.map_err(|()| Error(format!("caminho sem endereço: {place}")))?;
+        let lost = || Error(format!("caminho sem endereço: {place}"));
+        let url = self.url(&self.disk.place(&place)).ok_or_else(lost)?;
         Ok(View {
-            url: url.into(),
+            url,
             label: format!("v{version}/{file}"),
             source,
             drawing,

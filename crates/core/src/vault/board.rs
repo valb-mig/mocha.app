@@ -82,6 +82,16 @@ impl Vault {
         given: Note,
     ) -> Result<Added> {
         let image = web.image(url, given.link.as_deref())?;
+        self.add_image(slug, image, folder, given.note)
+    }
+
+    pub fn add_image(
+        &self,
+        slug: &str,
+        image: Image,
+        folder: &str,
+        note: Option<String>,
+    ) -> Result<Added> {
         let folder = self.make_folder(slug, folder)?;
         let (file, existed) = self.keep(slug, &folder, &image)?;
         let mut notes = self.notes(slug, &folder);
@@ -91,7 +101,7 @@ impl Vault {
                 .filter(|text| !text.is_empty())
         };
         let merged = Note {
-            note: current.note.clone().or_else(|| clean(given.note)),
+            note: current.note.clone().or_else(|| clean(note)),
             link: current.link.clone().or_else(|| clean(image.link)),
         };
         if merged != current {
@@ -103,6 +113,62 @@ impl Vault {
             reference: self.reference(slug, &folder, &file)?,
             existed,
         })
+    }
+
+    pub fn note_reference(&self, slug: &str, id: &str, note: &str) -> Result<()> {
+        let (folder, file) = board::split(id)?;
+        let mut notes = self.notes(slug, folder);
+        let note = Some(note.trim().to_owned()).filter(|note| !note.is_empty());
+        if notes.get(file).and_then(|known| known.note.clone()) == note {
+            return Ok(());
+        }
+        notes.entry(file.to_owned()).or_default().note = note;
+        self.save_notes(slug, folder, notes)?;
+        self.touch(slug)
+    }
+
+    pub fn trash_reference(&self, slug: &str, id: &str) -> Result<()> {
+        let (folder, file) = board::split(id)?;
+        let from = path::join(&[&path::board(slug, folder), file]);
+        self.store
+            .rename(&from, &self.bin(slug, &["referencias", folder, file]))?;
+        let mut notes = self.notes(slug, folder);
+        if notes.remove(file).is_some() {
+            self.save_notes(slug, folder, notes)?;
+        }
+        self.touch(slug)
+    }
+
+    pub fn new_folder(&self, slug: &str, name: &str) -> Result<String> {
+        let taken = self.taken(&path::board(slug, ""))?;
+        let name = text::unique(&text::file(name), &taken, " ");
+        self.store.mkdir(&path::board(slug, &name))?;
+        self.touch(slug)?;
+        Ok(name)
+    }
+
+    pub fn rename_folder(&self, slug: &str, from: &str, to: &str) -> Result<String> {
+        let from = self.find_folder(slug, from)?;
+        let wanted = text::file(to);
+        if wanted == from {
+            return Ok(from);
+        }
+        let mut taken = self.taken(&path::board(slug, ""))?;
+        taken.remove(&from);
+        let name = text::unique(&wanted, &taken, " ");
+        self.store
+            .rename(&path::board(slug, &from), &path::board(slug, &name))?;
+        self.touch(slug)?;
+        Ok(name)
+    }
+
+    pub fn trash_folder(&self, slug: &str, name: &str) -> Result<()> {
+        let name = self.find_folder(slug, name)?;
+        self.store.rename(
+            &path::board(slug, &name),
+            &self.bin(slug, &["referencias", &name]),
+        )?;
+        self.touch(slug)
     }
 
     pub fn move_reference(&self, slug: &str, id: &str, to: &str) -> Result<Reference> {

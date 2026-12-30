@@ -83,12 +83,7 @@ impl Vault {
     }
 
     pub fn trash_topic(&self, slug: &str, title: &str) -> Result<()> {
-        let stamp = time::iso(time::now()).replace([':', '.'], "-");
-        let away = path::join(&[
-            path::TRASH,
-            &format!("{stamp}-{slug}"),
-            &format!("{title}.md"),
-        ]);
+        let away = self.bin(slug, &[&format!("{title}.md")]);
         self.store.rename(&path::topic(slug, title), &away)?;
         self.amend(slug, |meta| meta.topics.retain(|topic| topic != title))
     }

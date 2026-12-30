@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::store::{Entry, Store};
-use crate::{Result, path, text};
+use crate::{Result, path, text, time};
 
 pub use blends::{Change, Cover, Origin};
 pub use board::Added;
@@ -53,6 +53,15 @@ impl Vault {
             return Ok(());
         }
         self.store.write(path, text.as_bytes())
+    }
+
+    fn bin(&self, slug: &str, rest: &[&str]) -> String {
+        let stamp = time::iso(time::now()).replace([':', '.'], "-");
+        let room = format!("{stamp}-{slug}");
+        let away = |name: &str| path::join(&[&[path::TRASH, name], rest].concat());
+        let mut names = std::iter::once(room.clone()).chain((2..).map(|n| format!("{room}-{n}")));
+        let free = names.find(|name| !self.store.exists(&away(name)));
+        away(&free.unwrap_or(room))
     }
 
     fn lodge(&self, dir: &str, name: &str, data: &[u8]) -> Result<String> {
